@@ -124,6 +124,60 @@ fragment half4 textureColorFragmentShader(TextureVertexData in [[stage_in]],
 
 
 
+// --- procedural programs -----------------------------------------------------
+// Keep in step with the GLSL copies in xlOGL3GraphicsContext.cpp and
+// src-core/graphics/vulkan/shaders/flame.frag.
+
+static float procHash(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+static float procNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(procHash(i), procHash(i + float2(1.0, 0.0)), u.x),
+               mix(procHash(i + float2(0.0, 1.0)), procHash(i + float2(1.0, 1.0)), u.x), u.y);
+}
+static float procFbm(float2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+        v += a * procNoise(p);
+        p = p * 2.03 + float2(1.7, 9.2);
+        a *= 0.5;
+    }
+    return v;
+}
+
+// uv.x across the quad, uv.y from the nozzle (0) to the tip (1).
+static float4 procFlame(float2 uv, float t, float seed, float intensity, float aspect, float4 tint) {
+    float x = (uv.x - 0.5) * 2.0;
+    float y = uv.y;
+    float2 q = float2(x * 1.2, y * aspect * 0.8);
+    float n = procFbm(q * 2.0 + float2(seed * 7.13, -t * 2.6));
+    float n2 = procFbm(q * 4.0 + float2(-seed * 3.1, -t * 4.3));
+    // Licks sideways, more toward the top.
+    x += (n - 0.5) * 0.9 * y;
+    // Teardrop: full width just above the nozzle, tapering to the tip.
+    float w = 0.62 * pow(max(1.0 - y, 0.0), 0.55) * (0.6 + 0.6 * smoothstep(0.0, 0.18, y));
+    float body = 1.0 - smoothstep(w * 0.45, w + 0.0001, abs(x));
+    float tip = 1.0 - smoothstep(0.45, 0.95, y + (n2 - 0.5) * 0.5);
+    float heat = body * tip * (0.75 + 0.5 * n2) * intensity;
+    float core = (1.0 - smoothstep(0.0, w * 0.5 + 0.001, abs(x))) * (1.0 - smoothstep(0.1, 0.6, y));
+    heat = clamp(heat + core * 0.35 * intensity, 0.0, 1.4);
+    float3 col = float3(clamp(heat * 1.7, 0.0, 1.0), clamp(heat * heat * 1.3, 0.0, 1.0), clamp(heat * heat * heat * heat * 1.1, 0.0, 1.0));
+    return float4(col * tint.rgb, smoothstep(0.04, 0.35, heat) * tint.a);
+}
+
+fragment half4 flameFragmentShader(TextureVertexData in [[stage_in]],
+                                   constant MTLProceduralData &p [[buffer(FragmentBufferIndexProcedural)]]) {
+    float4 c = procFlame(in.texPosition, p.time, p.seed, p.intensity, p.aspect, p.tint);
+    if (c.a < 0.01) discard_fragment();
+    return half4(c);
+}
+
 // Variables in constant address space.
 constant float3 lightDirection = float3(0.1, 0.1, 1);
 constant float  ambiantLightFraction = 0.25;

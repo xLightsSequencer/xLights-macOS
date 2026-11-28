@@ -31,6 +31,21 @@ typedef enum TextureIndex {
     TextureIndexBase            = 0,
 } TextureIndex;
 
+typedef enum FragmentBufferIndex {
+    FragmentBufferIndexProcedural = 0,
+} FragmentBufferIndex;
+
+// Inputs to the procedural fragment programs (flame, ...); mirrors
+// xlProceduralParams.
+struct MTLProceduralData
+{
+    simd::float4 tint;
+    float time;
+    float seed;
+    float intensity;
+    float aspect;
+};
+
 // Structures shared between shader and C code to ensure the layout of per frame data
 //    accessed in Metal shaders matches the layout of fra data set in C code
 //    Data constant across all threads, vertices, and fragments
