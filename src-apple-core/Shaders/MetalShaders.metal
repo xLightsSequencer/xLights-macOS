@@ -168,13 +168,48 @@ static float4 procFlame(float2 uv, float t, float seed, float intensity, float a
     float core = (1.0 - smoothstep(0.0, w * 0.5 + 0.001, abs(x))) * (1.0 - smoothstep(0.1, 0.6, y));
     heat = clamp(heat + core * 0.35 * intensity, 0.0, 1.4);
     float3 col = float3(clamp(heat * 1.7, 0.0, 1.0), clamp(heat * heat * 1.3, 0.0, 1.0), clamp(heat * heat * heat * heat * 1.1, 0.0, 1.0));
-    return float4(col * tint.rgb, smoothstep(0.04, 0.35, heat) * tint.a);
+    // Premultiplied and blended (one, one - alpha): fire adds its light to
+    // what is behind and only partly covers it, so the dim rim of one flame
+    // doesn't draw a dark seam over a brighter one behind it.
+    float3 e = col * smoothstep(0.04, 0.35, heat);
+    return float4(e * tint.rgb * tint.a, 0.5 * max(max(e.r, e.g), e.b) * tint.a);
+}
+
+// uv across the quad; the ball is centred. intensity is its heat: 1 when
+// released, falling to 0 as it burns out, turning to smoke on the way.
+static float4 procFireball(float2 uv, float t, float seed, float intensity, float aspect, float4 tint) {
+    float2 p = (uv - 0.5) * 2.0;
+    // Churns upward inside as it burns.
+    float n = procFbm(p * 1.8 + float2(seed * 5.3, -t * 1.6));
+    float n2 = procFbm(p * 3.6 + float2(-seed * 2.7, -t * 2.9));
+    float r = length(p + (float2(n, n2) - 0.5) * 0.35);
+    // Ragged, billowing edge.
+    float edge = 0.7 + (n2 - 0.5) * 0.45;
+    float body = 1.0 - smoothstep(edge * 0.55, edge, r);
+    float heat = body * (0.55 + 0.7 * n) * intensity;
+    heat += (1.0 - smoothstep(0.0, 0.5, r)) * 0.3 * intensity * intensity;
+    heat = clamp(heat, 0.0, 1.4);
+    float3 fire = float3(clamp(heat * 1.7, 0.0, 1.0), clamp(heat * heat * 1.3, 0.0, 1.0), clamp(heat * heat * heat * heat * 1.1, 0.0, 1.0));
+    float smoke = body * 1.1 * intensity * (1.0 - intensity);
+    // Premultiplied, like the flame: the fire adds light and partly covers,
+    // so a cool rim over a brighter flame doesn't ring the ball. Smoke covers.
+    float3 e = fire * smoothstep(0.04, 0.35, heat);
+    float sa = smoke * (1.0 - smoothstep(0.04, 0.35, heat));
+    float a = clamp(0.5 * max(max(e.r, e.g), e.b) + sa, 0.0, 1.0);
+    return float4((e + float3(0.10, 0.09, 0.08) * sa) * tint.rgb * tint.a, a * tint.a);
+}
+
+fragment half4 fireballFragmentShader(TextureVertexData in [[stage_in]],
+                                      constant MTLProceduralData &p [[buffer(FragmentBufferIndexProcedural)]]) {
+    float4 c = procFireball(in.texPosition, p.time, p.seed, p.intensity, p.aspect, p.tint);
+    if (max(max(c.r, c.g), max(c.b, c.a)) < 0.004) discard_fragment();
+    return half4(c);
 }
 
 fragment half4 flameFragmentShader(TextureVertexData in [[stage_in]],
                                    constant MTLProceduralData &p [[buffer(FragmentBufferIndexProcedural)]]) {
     float4 c = procFlame(in.texPosition, p.time, p.seed, p.intensity, p.aspect, p.tint);
-    if (c.a < 0.01) discard_fragment();
+    if (max(max(c.r, c.g), max(c.b, c.a)) < 0.004) discard_fragment();
     return half4(c);
 }
 
