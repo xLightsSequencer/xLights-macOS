@@ -199,6 +199,35 @@ static float4 procFireball(float2 uv, float t, float seed, float intensity, floa
     return float4((e + float3(0.10, 0.09, 0.08) * sa) * tint.rgb * tint.a, a * tint.a);
 }
 
+// A soft puff of smoke or vapour (xlProceduralKind::Vapor), coloured by the
+// tint. Each puff's texture coordinates carry its own pattern seed and
+// density as whole-number offsets (xlPackVaporUV), so one draw holds a cloud.
+static float4 procVapor(float2 uv, float t, float seed, float intensity, float4 tint) {
+    float2 cell = floor(uv * 0.5);
+    float2 lp = uv - 2.0 * cell;
+    float s = seed + fract(cell.x * 0.618) * 10.0;
+    float dens = cell.y / 255.0 * intensity;
+    float2 q = (lp - 0.5) * 2.0;
+    // Churns slowly.
+    float n = procFbm(q * 1.6 + float2(s * 3.7, s * 1.3 - t * 0.35));
+    float n2 = procFbm(q * 3.1 + float2(-s * 2.1 + t * 0.2, s * 4.9));
+    float r = length(q + (float2(n, n2) - 0.5) * 0.5);
+    float edge = 0.8 + (n - 0.5) * 0.35;
+    float body = 1.0 - smoothstep(edge * 0.2, edge, r);
+    float a = clamp(body * (0.45 + 0.9 * n2) * dens, 0.0, 1.0) * tint.a;
+    // Lit from above: a brighter top, a greyer underside. Premultiplied, and
+    // it covers what is behind it.
+    float shade = 0.72 + 0.28 * lp.y + 0.15 * (n2 - 0.5);
+    return float4(tint.rgb * shade * a, a);
+}
+
+fragment half4 vaporFragmentShader(TextureVertexData in [[stage_in]],
+                                   constant MTLProceduralData &p [[buffer(FragmentBufferIndexProcedural)]]) {
+    float4 c = procVapor(in.texPosition, p.time, p.seed, p.intensity, p.tint);
+    if (c.a < 0.004) discard_fragment();
+    return half4(c);
+}
+
 fragment half4 fireballFragmentShader(TextureVertexData in [[stage_in]],
                                       constant MTLProceduralData &p [[buffer(FragmentBufferIndexProcedural)]]) {
     float4 c = procFireball(in.texPosition, p.time, p.seed, p.intensity, p.aspect, p.tint);

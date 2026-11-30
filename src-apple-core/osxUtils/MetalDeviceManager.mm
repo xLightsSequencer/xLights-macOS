@@ -110,8 +110,8 @@ id<MTLRenderPipelineState> MetalDeviceManager::getPipelineState(const std::strin
             [desc colorAttachments][0].pixelFormat = colorPixelFormat;
             if (blending) {
                 [desc colorAttachments][0].blendingEnabled = true;
-                // The procedural flame and fireball shaders output premultiplied light.
-                const bool premultiplied = n == "flameProgram" || n == "fireballProgram";
+                // The procedural shaders output premultiplied colour.
+                const bool premultiplied = n == "flameProgram" || n == "fireballProgram" || n == "vaporProgram";
                 [desc colorAttachments][0].sourceRGBBlendFactor = premultiplied ? MTLBlendFactorOne : MTLBlendFactorSourceAlpha;
                 [desc colorAttachments][0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
                 [desc colorAttachments][0].sourceAlphaBlendFactor = MTLBlendFactorOne;
