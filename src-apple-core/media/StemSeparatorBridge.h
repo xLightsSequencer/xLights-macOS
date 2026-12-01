@@ -26,7 +26,9 @@ struct ModelHandle;
 // either a `.mlpackage` directory (will be compiled to `.mlmodelc` next
 // to it) or a pre-compiled `.mlmodelc`. Returns null on compile / load
 // failure or when CoreML Float16 multi-arrays aren't available
-// (macOS < 12 / iOS < 15).
+// (macOS < 12 / iOS < 15). Loads for CPU+GPU and falls back to CPU only
+// if that load fails; RunChunk does the same if a CPU+GPU prediction
+// fails, and stays on the CPU for the rest of the run.
 [[nodiscard]] ModelHandle* LoadModel(const std::string& modelPath);
 void DestroyModel(ModelHandle* m);
 

@@ -20,11 +20,38 @@
 
 #include <cstring>
 
+#include <log.h>
+
 namespace AppleStemSeparatorBridge {
 
 struct ModelHandle {
     MLModel* model = nil;
+    NSURL* compiledURL = nil;
+    bool cpuOnly = false;
 };
+
+// CPUAndGPU, not All: on macOS 27.2.1 the ANE rejects this model, CoreML
+// splits it into segments, and the first prediction deadlocks waiting for a
+// Metal command buffer (FB25811277). CPUAndGPU is also the fastest setting
+// for this model where All still works.
+static MLModel* LoadWithUnits(NSURL* compiledURL, MLComputeUnits units, NSError** err) {
+    MLModelConfiguration* cfg = [[MLModelConfiguration alloc] init];
+    cfg.computeUnits = units;
+    return [MLModel modelWithContentsOfURL:compiledURL configuration:cfg error:err];
+}
+
+static bool SwitchToCPU(ModelHandle* h) {
+    NSError* err = nil;
+    MLModel* cpu = LoadWithUnits(h->compiledURL, MLComputeUnitsCPUOnly, &err);
+    if (!cpu || err) {
+        spdlog::error("StemSeparatorBridge: CPU-only model load failed: {}",
+                      err ? err.localizedDescription.UTF8String : "unknown");
+        return false;
+    }
+    h->model = cpu;
+    h->cpuOnly = true;
+    return true;
+}
 
 ModelHandle* LoadModel(const std::string& modelPath) {
     if (modelPath.empty()) return nullptr;
@@ -56,15 +83,16 @@ ModelHandle* LoadModel(const std::string& modelPath) {
                 return nullptr;
             }
         }
-        MLModelConfiguration* cfg = [[MLModelConfiguration alloc] init];
-        cfg.computeUnits = MLComputeUnitsAll;
-        h->model = [MLModel modelWithContentsOfURL:compiledURL
-                                     configuration:cfg
-                                             error:&err];
+        h->compiledURL = compiledURL;
+        h->model = LoadWithUnits(compiledURL, MLComputeUnitsCPUAndGPU, &err);
         if (!h->model || err) {
-            NSLog(@"StemSeparatorBridge: model load failed: %@", err);
-            delete h;
-            return nullptr;
+            spdlog::warn("StemSeparatorBridge: CPU+GPU model load failed ({}), falling back to CPU only",
+                         err ? err.localizedDescription.UTF8String : "unknown");
+            h->model = nil;
+            if (!SwitchToCPU(h)) {
+                delete h;
+                return nullptr;
+            }
         }
     }
     return h;
@@ -160,12 +188,23 @@ bool RunChunk(ModelHandle* m,
         // `error:` parameter doesn't always catch them). Letting it unwind
         // through C++ frames hits std::terminate — see crash report from
         // 2026.08 where this thread aborted at this exact call site.
-        id<MLFeatureProvider> output = nil;
-        @try {
-            output = [m->model predictionFromFeatures:input error:&err];
-        } @catch (NSException* e) {
-            NSLog(@"StemSeparatorBridge: prediction raised %@: %@", e.name, e.reason);
-            return false;
+        auto predict = [&](NSError** perr) -> id<MLFeatureProvider> {
+            @try {
+                return [m->model predictionFromFeatures:input error:perr];
+            } @catch (NSException* e) {
+                spdlog::error("StemSeparatorBridge: prediction raised {}: {}",
+                              e.name.UTF8String, e.reason ? e.reason.UTF8String : "");
+                return nil;
+            }
+        };
+        id<MLFeatureProvider> output = predict(&err);
+        if ((!output || err) && !m->cpuOnly) {
+            spdlog::warn("StemSeparatorBridge: CPU+GPU inference failed ({}), retrying on CPU only",
+                         err ? err.localizedDescription.UTF8String : "exception");
+            err = nil;
+            if (SwitchToCPU(m)) {
+                output = predict(&err);
+            }
         }
         if (!output || err) {
             NSLog(@"StemSeparatorBridge: inference failed: %@", err);
