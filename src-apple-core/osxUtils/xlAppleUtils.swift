@@ -446,6 +446,20 @@ public func fileExistsCheckingDownload(_ path: String, waitForDownload: Bool) ->
     return stalled ? .existsDownloadStalled : .exists
 }
 
+// False only for a cloud item whose contents are not on this device. Reading such a file blocks until the provider
+// delivers it, for as long as the provider is paused or offline.
+public func fileIsLocal(_ path: String) -> Bool {
+    if path.isEmpty {
+        return true
+    }
+    // A fresh URL: NSURL caches resource values per instance.
+    let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+    guard let status = values?.ubiquitousItemDownloadingStatus else {
+        return true
+    }
+    return status == .current || status == .downloaded
+}
+
 public func markNewFileRevision(_ path: String, retainMax: Int) {
     if path.isEmpty { return }
 

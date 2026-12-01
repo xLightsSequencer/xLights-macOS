@@ -36,6 +36,10 @@ bool FileExists(const std::string &s, bool waitForDownload) {
     return true;
 }
 
+bool FileIsLocal(const std::string &s) {
+    return xLights_Apple_core::fileIsLocal(s);
+}
+
 void MarkNewFileRevision(const std::string &path, int retainMax) {
     xLights_Apple_core::markNewFileRevision(path, retainMax);
 }

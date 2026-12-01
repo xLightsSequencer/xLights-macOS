@@ -15,6 +15,10 @@
 
 bool ObtainAccessToURL(const std::string &path, bool enforceWritable = false);
 bool FileExists(const std::string &s, bool waitForDownload = true);
+// False only for an online-only cloud file whose contents are not on this device yet. Opening and reading one blocks
+// until the provider delivers it (indefinitely while the provider is paused or offline), so check this before reading
+// a file that FileExists may have given up waiting for.
+bool FileIsLocal(const std::string &s);
 void MarkNewFileRevision(const std::string &path, int retainMax = 15);
 std::list<std::string> GetFileRevisions(const std::string &path);
 std::string GetURLForRevision(const std::string &path, const std::string &rev);
