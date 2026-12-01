@@ -422,7 +422,6 @@
 		6716559325D825410041BB9A /* PluginSummarisingAdapter.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PluginSummarisingAdapter.cpp; sourceTree = "<group>"; };
 		671655B725D827100041BB9A /* PluginBufferingAdapter.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PluginBufferingAdapter.cpp; sourceTree = "<group>"; };
 		671655B825D827100041BB9A /* PluginBufferingAdapter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PluginBufferingAdapter.h; sourceTree = "<group>"; };
-		671C0BCC1C245E230098A48D /* libwx_osx_cocoau_qa-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_qa-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_qa-3.3.dylib"; sourceTree = "<group>"; };
 		67290003255303D500C83C71 /* VideoToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = VideoToolbox.framework; path = System/Library/Frameworks/VideoToolbox.framework; sourceTree = SDKROOT; };
 		6729000C2553046400C83C71 /* libbz2.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libbz2.tbd; path = usr/lib/libbz2.tbd; sourceTree = SDKROOT; };
 		6729FA002553000100C83C71 /* libavfilter.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libavfilter.a; path = ../../../../opt/local/lib/libavfilter.a; sourceTree = "<group>"; };
@@ -434,23 +433,12 @@
 		6729FFF92553033E00C83C71 /* libavformat.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libavformat.a; path = ../../../../opt/local/lib/libavformat.a; sourceTree = "<group>"; };
 		6729FFFC2553037E00C83C71 /* libswresample.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libswresample.a; path = ../../../../opt/local/lib/libswresample.a; sourceTree = "<group>"; };
 		6729FFFE255303A300C83C71 /* libswscale.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libswscale.a; path = ../../../../opt/local/lib/libswscale.a; sourceTree = "<group>"; };
-		672BD4E41C207D2E008F8B36 /* libwx_baseu_xml-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu_xml-3.3.dylib"; path = "/opt/local/libdbg/libwx_baseu_xml-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4E51C207D2E008F8B36 /* libwx_osx_cocoau_aui-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_aui-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_aui-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4E61C207D2E008F8B36 /* libwx_osx_cocoau_gl-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_gl-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_gl-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4E71C207D2E008F8B36 /* libwx_osx_cocoau_propgrid-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_propgrid-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_propgrid-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4ED1C207D2E008F8B36 /* libwx_baseu_net-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu_net-3.3.dylib"; path = "/opt/local/libdbg/libwx_baseu_net-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4EE1C207D2E008F8B36 /* libwx_baseu-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu-3.3.dylib"; path = "/opt/local/libdbg/libwx_baseu-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4EF1C207D2E008F8B36 /* libwx_osx_cocoau_adv-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_adv-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_adv-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4F01C207D2E008F8B36 /* libwx_osx_cocoau_core-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_core-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_core-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4F11C207D2E008F8B36 /* libwx_osx_cocoau_html-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_html-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_html-3.3.dylib"; sourceTree = "<group>"; };
-		672BD4F21C207D2E008F8B36 /* libwx_osx_cocoau_media-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_media-3.3.dylib"; path = "/opt/local/libdbg/libwx_osx_cocoau_media-3.3.dylib"; sourceTree = "<group>"; };
 		6735D40E2F8CC50E00E972AB /* ccache.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ccache.xcconfig; sourceTree = "<group>"; };
 		674D3D1C1C207B9F000D632B /* OpenGL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGL.framework; path = System/Library/Frameworks/OpenGL.framework; sourceTree = SDKROOT; };
 		674D3D211C207BCC000D632B /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		674D3D231C207BD7000D632B /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		674D3D251C207C25000D632B /* libpthread.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libpthread.tbd; path = usr/lib/libpthread.tbd; sourceTree = SDKROOT; };
 		674E27A41B5B37B000274B20 /* GLUT.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = GLUT.framework; path = System/Library/Frameworks/GLUT.framework; sourceTree = SDKROOT; };
-		674E9C631C9106D600D12F0D /* libwx_osx_cocoau_propgrid-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_propgrid-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_propgrid-3.3.dylib"; sourceTree = "<group>"; };
 		675EDD3C2789D87C00D40FEA /* liblua.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = liblua.a; path = /opt/local/lib/liblua.a; sourceTree = "<group>"; };
 		675FD842204C3C0C003D280F /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		67710581267BBAC5001DA926 /* CoreAudioTypes.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudioTypes.framework; path = System/Library/Frameworks/CoreAudioTypes.framework; sourceTree = SDKROOT; };
@@ -509,17 +497,6 @@
 		67E7087317B51AB400A22034 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		67E7087417B51AB400A22034 /* CoreData.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreData.framework; path = System/Library/Frameworks/CoreData.framework; sourceTree = SDKROOT; };
 		67E7087517B51AB400A22034 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
-		67F23F6A1E329DDC00F8B985 /* libwx_baseu_net-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu_net-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_baseu_net-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F6B1E329DDC00F8B985 /* libwx_baseu_xml-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu_xml-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_baseu_xml-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F6C1E329DDC00F8B985 /* libwx_baseu-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_baseu-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_baseu-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F6D1E329DDC00F8B985 /* libwx_osx_cocoau_adv-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_adv-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_adv-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F6E1E329DDC00F8B985 /* libwx_osx_cocoau_aui-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_aui-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_aui-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F6F1E329DDC00F8B985 /* libwx_osx_cocoau_core-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_core-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_core-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F701E329DDC00F8B985 /* libwx_osx_cocoau_gl-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_gl-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_gl-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F711E329DDC00F8B985 /* libwx_osx_cocoau_html-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_html-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_html-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F721E329DDC00F8B985 /* libwx_osx_cocoau_media-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_media-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_media-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F731E329DDC00F8B985 /* libwx_osx_cocoau_propgrid-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_propgrid-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_propgrid-3.3.dylib"; sourceTree = "<group>"; };
-		67F23F741E329DDC00F8B985 /* libwx_osx_cocoau_qa-3.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libwx_osx_cocoau_qa-3.3.dylib"; path = "../../../../opt/local/libdbg/libwx_osx_cocoau_qa-3.3.dylib"; sourceTree = "<group>"; };
 		67FDC38B27CA77610009A3C7 /* libhidapi.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libhidapi.a; path = ../../../../../opt/local/libdbg/libhidapi.a; sourceTree = "<group>"; };
 		A7A700000000000200A70001 /* SoundAnalysis.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SoundAnalysis.framework; path = System/Library/Frameworks/SoundAnalysis.framework; sourceTree = SDKROOT; };
 		A8A800000000000200A80001 /* CoreML.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreML.framework; path = System/Library/Frameworks/CoreML.framework; sourceTree = SDKROOT; };
@@ -1247,29 +1224,6 @@
 				675FD842204C3C0C003D280F /* Accelerate.framework */,
 				67B6F3422040FBB600B847E0 /* CoreAudio.framework */,
 				67B6F3402040FB7800B847E0 /* CoreMIDI.framework */,
-				67F23F6A1E329DDC00F8B985 /* libwx_baseu_net-3.3.dylib */,
-				67F23F6B1E329DDC00F8B985 /* libwx_baseu_xml-3.3.dylib */,
-				67F23F6C1E329DDC00F8B985 /* libwx_baseu-3.3.dylib */,
-				67F23F6D1E329DDC00F8B985 /* libwx_osx_cocoau_adv-3.3.dylib */,
-				67F23F6E1E329DDC00F8B985 /* libwx_osx_cocoau_aui-3.3.dylib */,
-				67F23F6F1E329DDC00F8B985 /* libwx_osx_cocoau_core-3.3.dylib */,
-				67F23F701E329DDC00F8B985 /* libwx_osx_cocoau_gl-3.3.dylib */,
-				67F23F711E329DDC00F8B985 /* libwx_osx_cocoau_html-3.3.dylib */,
-				67F23F721E329DDC00F8B985 /* libwx_osx_cocoau_media-3.3.dylib */,
-				67F23F731E329DDC00F8B985 /* libwx_osx_cocoau_propgrid-3.3.dylib */,
-				67F23F741E329DDC00F8B985 /* libwx_osx_cocoau_qa-3.3.dylib */,
-				671C0BCC1C245E230098A48D /* libwx_osx_cocoau_qa-3.3.dylib */,
-				672BD4E41C207D2E008F8B36 /* libwx_baseu_xml-3.3.dylib */,
-				674E9C631C9106D600D12F0D /* libwx_osx_cocoau_propgrid-3.3.dylib */,
-				672BD4E51C207D2E008F8B36 /* libwx_osx_cocoau_aui-3.3.dylib */,
-				672BD4E61C207D2E008F8B36 /* libwx_osx_cocoau_gl-3.3.dylib */,
-				672BD4E71C207D2E008F8B36 /* libwx_osx_cocoau_propgrid-3.3.dylib */,
-				672BD4ED1C207D2E008F8B36 /* libwx_baseu_net-3.3.dylib */,
-				672BD4EE1C207D2E008F8B36 /* libwx_baseu-3.3.dylib */,
-				672BD4EF1C207D2E008F8B36 /* libwx_osx_cocoau_adv-3.3.dylib */,
-				672BD4F01C207D2E008F8B36 /* libwx_osx_cocoau_core-3.3.dylib */,
-				672BD4F11C207D2E008F8B36 /* libwx_osx_cocoau_html-3.3.dylib */,
-				672BD4F21C207D2E008F8B36 /* libwx_osx_cocoau_media-3.3.dylib */,
 				674D3D251C207C25000D632B /* libpthread.tbd */,
 				674D3D231C207BD7000D632B /* AudioToolbox.framework */,
 				508754EE92C352178126B474 /* AVFoundation.framework */,
@@ -2194,9 +2148,9 @@
 					"-D__WXOSX_COCOA__",
 					"-ferror-limit=0",
 					"-isystem",
-					"dependencies/libdbg/wx/include/osx_cocoa-unicode-3.3",
+					"dependencies/libdbg/wx/include/osx_cocoa-unicode-$(WX_VERSION)",
 					"-isystem",
-					"dependencies/include/wx-3.3",
+					"dependencies/include/wx-$(WX_VERSION)",
 					"-DwxDEBUG_LEVEL=1",
 					"-Iinclude",
 				);
@@ -2204,17 +2158,17 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-headerpad_max_install_names",
-					"-lwx_baseu-3.3",
-					"-lwx_baseu_xml-3.3",
-					"-lwx_baseu_net-3.3",
-					"-lwx_osx_cocoau_core-3.3",
-					"-lwx_osx_cocoau_adv-3.3",
-					"-lwx_osx_cocoau_propgrid-3.3",
-					"-lwx_osx_cocoau_aui-3.3",
-					"-lwx_osx_cocoau_gl-3.3",
-					"-lwx_osx_cocoau_html-3.3",
-					"-lwx_osx_cocoau_qa-3.3",
-					"-lwx_osx_cocoau_webview-3.3",
+					"-lwx_baseu-$(WX_VERSION)",
+					"-lwx_baseu_xml-$(WX_VERSION)",
+					"-lwx_baseu_net-$(WX_VERSION)",
+					"-lwx_osx_cocoau_core-$(WX_VERSION)",
+					"-lwx_osx_cocoau_adv-$(WX_VERSION)",
+					"-lwx_osx_cocoau_propgrid-$(WX_VERSION)",
+					"-lwx_osx_cocoau_aui-$(WX_VERSION)",
+					"-lwx_osx_cocoau_gl-$(WX_VERSION)",
+					"-lwx_osx_cocoau_html-$(WX_VERSION)",
+					"-lwx_osx_cocoau_qa-$(WX_VERSION)",
+					"-lwx_osx_cocoau_webview-$(WX_VERSION)",
 					"-lxlsxwriter",
 					"-lminizip",
 					"-lglslang",
@@ -2238,6 +2192,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = NO;
 				SWIFT_VERSION = 6.0;
 				WARNING_LDFLAGS = "-headerpad_max_install_names";
+				WX_VERSION = 3.4;
 			};
 			name = Debug;
 		};
@@ -2340,9 +2295,9 @@
 					"-D__WXOSX_COCOA__",
 					"-ferror-limit=0",
 					"-isystem",
-					"dependencies/lib/wx/include/osx_cocoa-unicode-static-3.3",
+					"dependencies/lib/wx/include/osx_cocoa-unicode-static-$(WX_VERSION)",
 					"-isystem",
-					"dependencies/include/wx-3.3",
+					"dependencies/include/wx-$(WX_VERSION)",
 					"-DNDEBUG",
 					"-DwxDEBUG_LEVEL=0",
 					"-Iinclude",
@@ -2353,23 +2308,23 @@
 					"$(inherited)",
 					"-Wl,-force_load,$(SDKROOT)/usr/lib/libc++abi.tbd",
 					"-headerpad_max_install_names",
-					"-lwx_baseu-3.3",
-					"-lwx_baseu_xml-3.3",
-					"-lwx_baseu_net-3.3",
-					"-lwx_osx_cocoau_core-3.3",
-					"-lwx_osx_cocoau_adv-3.3",
-					"-lwx_osx_cocoau_propgrid-3.3",
-					"-lwx_osx_cocoau_aui-3.3",
-					"-lwx_osx_cocoau_gl-3.3",
-					"-lwx_osx_cocoau_webview-3.3",
-					"-lwx_osx_cocoau_html-3.3",
-					"-lwx_osx_cocoau_qa-3.3",
-					"-lwxwebp-3.3",
-					"-lwxexpat-3.3",
-					"-lwxpng-3.3",
-					"-lwxzlib-3.3",
-					"-lwxjpeg-3.3",
-					"-lwxregexu-3.3",
+					"-lwx_baseu-$(WX_VERSION)",
+					"-lwx_baseu_xml-$(WX_VERSION)",
+					"-lwx_baseu_net-$(WX_VERSION)",
+					"-lwx_osx_cocoau_core-$(WX_VERSION)",
+					"-lwx_osx_cocoau_adv-$(WX_VERSION)",
+					"-lwx_osx_cocoau_propgrid-$(WX_VERSION)",
+					"-lwx_osx_cocoau_aui-$(WX_VERSION)",
+					"-lwx_osx_cocoau_gl-$(WX_VERSION)",
+					"-lwx_osx_cocoau_webview-$(WX_VERSION)",
+					"-lwx_osx_cocoau_html-$(WX_VERSION)",
+					"-lwx_osx_cocoau_qa-$(WX_VERSION)",
+					"-lwxwebp-$(WX_VERSION)",
+					"-lwxexpat-$(WX_VERSION)",
+					"-lwxpng-$(WX_VERSION)",
+					"-lwxzlib-$(WX_VERSION)",
+					"-lwxjpeg-$(WX_VERSION)",
+					"-lwxregexu-$(WX_VERSION)",
 					"-lxlsxwriter",
 					"-lminizip",
 					"-lglslang",
@@ -2396,6 +2351,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = NO;
 				SWIFT_VERSION = 6.0;
 				WARNING_LDFLAGS = "-headerpad_max_install_names";
+				WX_VERSION = 3.4;
 			};
 			name = Release;
 		};
@@ -2670,9 +2626,9 @@
 					"-D__WXOSX_COCOA__",
 					"-ferror-limit=0",
 					"-isystem",
-					"dependencies/lib/wx/include/osx_cocoa-unicode-static-3.3",
+					"dependencies/lib/wx/include/osx_cocoa-unicode-static-$(WX_VERSION)",
 					"-isystem",
-					"dependencies/include/wx-3.3",
+					"dependencies/include/wx-$(WX_VERSION)",
 					"-DNDEBUG",
 					"-DwxDEBUG_LEVEL=0",
 					"-Iinclude",
@@ -2683,23 +2639,23 @@
 					"$(inherited)",
 					"-Wl,-force_load,$(SDKROOT)/usr/lib/libc++abi.tbd",
 					"-headerpad_max_install_names",
-					"-lwx_baseu-3.3",
-					"-lwx_baseu_xml-3.3",
-					"-lwx_baseu_net-3.3",
-					"-lwx_osx_cocoau_core-3.3",
-					"-lwx_osx_cocoau_adv-3.3",
-					"-lwx_osx_cocoau_propgrid-3.3",
-					"-lwx_osx_cocoau_aui-3.3",
-					"-lwx_osx_cocoau_gl-3.3",
-					"-lwx_osx_cocoau_html-3.3",
-					"-lwx_osx_cocoau_webview-3.3",
-					"-lwx_osx_cocoau_qa-3.3",
-					"-lwxwebp-3.3",
-					"-lwxexpat-3.3",
-					"-lwxjpeg-3.3",
-					"-lwxpng-3.3",
-					"-lwxzlib-3.3",
-					"-lwxregexu-3.3",
+					"-lwx_baseu-$(WX_VERSION)",
+					"-lwx_baseu_xml-$(WX_VERSION)",
+					"-lwx_baseu_net-$(WX_VERSION)",
+					"-lwx_osx_cocoau_core-$(WX_VERSION)",
+					"-lwx_osx_cocoau_adv-$(WX_VERSION)",
+					"-lwx_osx_cocoau_propgrid-$(WX_VERSION)",
+					"-lwx_osx_cocoau_aui-$(WX_VERSION)",
+					"-lwx_osx_cocoau_gl-$(WX_VERSION)",
+					"-lwx_osx_cocoau_html-$(WX_VERSION)",
+					"-lwx_osx_cocoau_webview-$(WX_VERSION)",
+					"-lwx_osx_cocoau_qa-$(WX_VERSION)",
+					"-lwxwebp-$(WX_VERSION)",
+					"-lwxexpat-$(WX_VERSION)",
+					"-lwxjpeg-$(WX_VERSION)",
+					"-lwxpng-$(WX_VERSION)",
+					"-lwxzlib-$(WX_VERSION)",
+					"-lwxregexu-$(WX_VERSION)",
 					"-lxlsxwriter",
 					"-lminizip",
 					"-lglslang",
@@ -2725,6 +2681,7 @@
 				SWIFT_STRICT_MEMORY_SAFETY = NO;
 				SWIFT_VERSION = 6.0;
 				WARNING_LDFLAGS = "-headerpad_max_install_names";
+				WX_VERSION = 3.4;
 			};
 			name = Archive;
 		};
