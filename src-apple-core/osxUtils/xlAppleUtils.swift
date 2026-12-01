@@ -258,50 +258,75 @@ public func addAccessibleURL(path: String, data: String) -> Void {
     }
 }
 
-// A paused or offline cloud provider must not stall opening a folder of online-only files: stop waiting after a stretch
-// with no download progress, then skip waiting until the cool-down passes or a download completes.
+// A paused or offline cloud provider must not stall opening a folder of online-only files, but a download the provider
+// is actually doing must not be cut short either: providers put the file in place all at once when it finishes, so a
+// healthy download shows no progress until then. Stop early only when the provider never starts the download.
 private let cloudDownloadPollInterval: TimeInterval = 0.01
-private let cloudDownloadNoProgressTimeout: TimeInterval = 10
+private let cloudDownloadStartTimeout: TimeInterval = 10
 private let cloudDownloadMaxWait: TimeInterval = 60
+// An error left over from an earlier attempt can still be set right after startDownloadingUbiquitousItem.
+private let cloudDownloadErrorGrace: TimeInterval = 1
 private let cloudDownloadStallCoolDown: TimeInterval = 300
+
+private func monotonicNow() -> TimeInterval {
+    return ProcessInfo.processInfo.systemUptime
+}
+
+// The provider root a file lives under, so a stalled provider only stops the waits for its own files.
+private func cloudRootKey(_ path: String) -> String {
+    let comps = (path as NSString).pathComponents
+    for i in 1..<max(comps.count - 1, 1) {
+        if comps[i - 1] == "Library" && (comps[i] == "CloudStorage" || comps[i] == "Mobile Documents") {
+            return NSString.path(withComponents: Array(comps[0...(i + 1)]))
+        }
+        if comps[i] == "File Provider Storage" {
+            return NSString.path(withComponents: Array(comps[0...i]))
+        }
+    }
+    return (path as NSString).deletingLastPathComponent
+}
 
 private final class CloudDownloadStallBreaker: @unchecked Sendable {
     static let shared = CloudDownloadStallBreaker()
 
     private let lock = NSLock()
-    private var trippedAt: Date?
+    private var trippedAt: [String: TimeInterval] = [:]
 
-    var isTripped: Bool {
+    func isTripped(_ root: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        if let t = trippedAt, Date().timeIntervalSince(t) >= cloudDownloadStallCoolDown {
-            trippedAt = nil
-        }
-        return trippedAt != nil
-    }
-
-    // Returns true only for the call that newly trips the breaker, so the stall is reported once.
-    func trip() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if let t = trippedAt, Date().timeIntervalSince(t) < cloudDownloadStallCoolDown {
+        guard let t = trippedAt[root] else {
             return false
         }
-        trippedAt = Date()
+        if monotonicNow() - t >= cloudDownloadStallCoolDown {
+            trippedAt[root] = nil
+            return false
+        }
         return true
     }
 
-    func reset() {
+    // Returns true only for the call that newly trips the breaker, so the stall is reported once.
+    func trip(_ root: String) -> Bool {
         lock.lock()
-        trippedAt = nil
+        defer { lock.unlock() }
+        let now = monotonicNow()
+        if let t = trippedAt[root], now - t < cloudDownloadStallCoolDown {
+            return false
+        }
+        trippedAt[root] = now
+        return true
+    }
+
+    func reset(_ root: String) {
+        lock.lock()
+        trippedAt[root] = nil
         lock.unlock()
     }
 }
 
-private struct CloudDownloadState: Equatable {
+private struct CloudDownloadState {
     var status: URLUbiquitousItemDownloadingStatus?
-    var isDownloading: Bool?
-    var allocatedSize: Int?
+    var isDownloading: Bool
     var hasError: Bool
 
     init(path: String) {
@@ -309,11 +334,9 @@ private struct CloudDownloadState: Equatable {
         let url = URL(fileURLWithPath: path)
         let values = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey,
                                                        .ubiquitousItemIsDownloadingKey,
-                                                       .ubiquitousItemDownloadingErrorKey,
-                                                       .totalFileAllocatedSizeKey])
+                                                       .ubiquitousItemDownloadingErrorKey])
         status = values?.ubiquitousItemDownloadingStatus
-        isDownloading = values?.ubiquitousItemIsDownloading
-        allocatedSize = values?.totalFileAllocatedSize
+        isDownloading = values?.ubiquitousItemIsDownloading == true
         hasError = values?.ubiquitousItemDownloadingError != nil
     }
 }
@@ -322,43 +345,44 @@ private enum CloudDownloadWait {
     case downloaded, stalled, gaveUp
 }
 
-private func waitForCloudDownload(_ path: String) -> CloudDownloadWait {
-    let start = Date()
-    var lastProgress = start
-    var last = CloudDownloadState(path: path)
+private func waitForCloudDownload(_ path: String, root: String) -> CloudDownloadWait {
+    let start = monotonicNow()
+    var everDownloading = false
 
     while true {
-        if last.status == .current {
+        let state = CloudDownloadState(path: path)
+        if state.status == .current {
             return .downloaded
         }
-        if last.hasError {
-            return .gaveUp
+        everDownloading = everDownloading || state.isDownloading
+        let elapsed = monotonicNow() - start
+        if !state.isDownloading {
+            if state.hasError && elapsed >= cloudDownloadErrorGrace {
+                return .gaveUp
+            }
+            if !everDownloading && elapsed >= cloudDownloadStartTimeout {
+                return .stalled
+            }
+            // Another thread found this provider stalled. Downloads in progress keep going; this one hasn't started.
+            if CloudDownloadStallBreaker.shared.isTripped(root) {
+                return .gaveUp
+            }
         }
-        let now = Date()
-        if now.timeIntervalSince(lastProgress) >= cloudDownloadNoProgressTimeout {
+        // Past the cap, treat the provider as stalled even if it claims to be downloading, so one that never
+        // delivers costs one capped wait per cool-down instead of one per file.
+        if elapsed >= cloudDownloadMaxWait {
             return .stalled
         }
-        if now.timeIntervalSince(start) >= cloudDownloadMaxWait {
-            return .gaveUp
-        }
-        // Another thread saw the provider stall; stop waiting on this file too.
-        if CloudDownloadStallBreaker.shared.isTripped {
-            return .gaveUp
-        }
         Thread.sleep(forTimeInterval: cloudDownloadPollInterval)
-        let next = CloudDownloadState(path: path)
-        if next != last {
-            lastProgress = Date()
-            last = next
-        }
     }
 }
 
 public enum FileExistsResult {
     case missing
     case exists
-    // The file exists, but its cloud download stalled and this call tripped the stall breaker: log it once.
+    // The cloud download stalled and this call tripped the stall breaker for its provider: log it once.
     case existsDownloadStalled
+    case missingDownloadStalled
 }
 
 public func fileExistsStallCoolDownSeconds() -> Double {
@@ -393,16 +417,17 @@ public func fileExistsCheckingDownload(_ path: String, waitForDownload: Bool) ->
                 try fileManager.startDownloadingUbiquitousItem(at: url)
                 if waitForDownload {
                     let breaker = CloudDownloadStallBreaker.shared
-                    if breaker.isTripped {
+                    let root = cloudRootKey(path)
+                    if breaker.isTripped(root) {
                         if CloudDownloadState(path: path).status == .current {
-                            breaker.reset()
+                            breaker.reset(root)
                         }
                     } else {
-                        switch waitForCloudDownload(path) {
+                        switch waitForCloudDownload(path, root: root) {
                         case .downloaded:
-                            breaker.reset()
+                            breaker.reset(root)
                         case .stalled:
-                            stalled = breaker.trip()
+                            stalled = breaker.trip(root)
                         case .gaveUp:
                             break
                         }
@@ -416,7 +441,7 @@ public func fileExistsCheckingDownload(_ path: String, waitForDownload: Bool) ->
     }
 
     if !exists {
-        return .missing
+        return stalled ? .missingDownloadStalled : .missing
     }
     return stalled ? .existsDownloadStalled : .exists
 }

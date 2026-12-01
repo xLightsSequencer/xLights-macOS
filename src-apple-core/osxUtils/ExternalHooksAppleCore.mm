@@ -12,16 +12,23 @@
 #include <filesystem>
 #include "xLights_Apple_core-Swift.h"
 
+static void LogCloudDownloadStall(const std::string& s) {
+    spdlog::warn("Online-only files in '{}' are not downloading (cloud provider paused or offline?); not waiting for "
+                 "that provider's downloads for the next {} seconds. First stalled file: '{}'",
+                 std::filesystem::path(s).parent_path().string(),
+                 (int)xLights_Apple_core::fileExistsStallCoolDownSeconds(), s);
+}
+
 bool FileExists(const std::string &s, bool waitForDownload) {
     using xLights_Apple_core::FileExistsResult;
     switch (xLights_Apple_core::fileExistsCheckingDownload(s, waitForDownload)) {
     case FileExistsResult::missing:
         return false;
+    case FileExistsResult::missingDownloadStalled:
+        LogCloudDownloadStall(s);
+        return false;
     case FileExistsResult::existsDownloadStalled:
-        spdlog::warn("Online-only files in '{}' are not downloading (cloud provider paused or offline?); not waiting for "
-                     "cloud downloads for the next {} seconds. First stalled file: '{}'",
-                     std::filesystem::path(s).parent_path().string(),
-                     (int)xLights_Apple_core::fileExistsStallCoolDownSeconds(), s);
+        LogCloudDownloadStall(s);
         return true;
     case FileExistsResult::exists:
         return true;
