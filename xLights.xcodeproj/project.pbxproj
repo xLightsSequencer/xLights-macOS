@@ -333,6 +333,13 @@
 			remoteGlobalIDString = DD000UMS2F900001000000A1;
 			remoteInfo = UIMetalShaders;
 		};
+		EE00000100000000000T0027 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 67E7086517B51AB400A22034 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD000UMS2F900001000000A1;
+			remoteInfo = UIMetalShaders;
+		};
 		EE00000100000000000T000C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 67E7086517B51AB400A22034 /* Project object */;
@@ -1492,6 +1499,7 @@
 				EE00000100000000000T0021 /* PBXTargetDependency */,
 				EE00000100000000000T0023 /* PBXTargetDependency */,
 				EE00000100000000000T0025 /* PBXTargetDependency */,
+				EE00000100000000000T0028 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				EE00000100000000000T0010 /* unit */,
@@ -1891,6 +1899,11 @@
 			isa = PBXTargetDependency;
 			target = DD000UMS2F900001000000A1 /* UIMetalShaders */;
 			targetProxy = DD000UMS2F900001000000A7 /* PBXContainerItemProxy */;
+		};
+		EE00000100000000000T0028 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD000UMS2F900001000000A1 /* UIMetalShaders */;
+			targetProxy = EE00000100000000000T0027 /* PBXContainerItemProxy */;
 		};
 		EE00000100000000000T000B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
