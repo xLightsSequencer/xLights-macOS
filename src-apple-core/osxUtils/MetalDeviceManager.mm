@@ -113,7 +113,9 @@ id<MTLRenderPipelineState> MetalDeviceManager::getPipelineState(const std::strin
                 // The procedural shaders output premultiplied colour.
                 const bool premultiplied = n == "flameProgram" || n == "fireballProgram" || n == "vaporProgram";
                 [desc colorAttachments][0].sourceRGBBlendFactor = premultiplied ? MTLBlendFactorOne : MTLBlendFactorSourceAlpha;
-                [desc colorAttachments][0].destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+                // Light (beams) adds to what is behind it.
+                const bool additive = n == "multiColorAdditiveProgram";
+                [desc colorAttachments][0].destinationRGBBlendFactor = additive ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
                 [desc colorAttachments][0].sourceAlphaBlendFactor = MTLBlendFactorOne;
                 [desc colorAttachments][0].destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
             }
