@@ -10,3 +10,5 @@ xLights.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
 dependencies
 xLights-macOS-dependencies-*/
 .CURTAG
+/python/
+/python.download/

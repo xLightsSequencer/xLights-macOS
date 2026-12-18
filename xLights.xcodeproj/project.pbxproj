@@ -202,7 +202,6 @@
 			);
 			script = (
 				"${SRCROOT}/scripts/ispc_compile",
-				"",
 			);
 		};
 /* End PBXBuildRule section */
@@ -1331,6 +1330,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 67E7088A17B51AB400A22034 /* Build configuration list for PBXNativeTarget "xLights" */;
 			buildPhases = (
+				DD0000010000000000PY0001 /* Fetch Python */,
 				67E7086917B51AB400A22034 /* Sources */,
 				67E7086A17B51AB400A22034 /* Frameworks */,
 				67E7086B17B51AB400A22034 /* Resources */,
@@ -1642,6 +1642,17 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		DD0000010000000000PY0001 /* Fetch Python */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			name = "Fetch Python";
+			shellPath = /bin/bash;
+			shellScript = (
+				"scripts/download_python",
+				"",
+			);
+			showEnvVarsInLog = 0;
+		};
 		674298661C1FC3CC00B11478 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -2401,6 +2412,10 @@
 				ENABLE_RESOURCE_ACCESS_PRINTING = YES;
 				ENABLE_RESOURCE_ACCESS_USB = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					python,
+				);
 				GCC_PREFIX_HEADER = "../src-ui-wx/xlPrefix.pch";
 				GCC_SYMBOLS_PRIVATE_EXTERN = NO;
 				HEADER_SEARCH_PATHS = (
@@ -2418,6 +2433,8 @@
 					../dependencies/pugixml/src,
 					../dependencies/midifile/include,
 					../dependencies/spdlog/include,
+					../dependencies/pybind11/include,
+					python/include,
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Assets/xLights/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = xLights;
@@ -2440,6 +2457,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
+					"-framework",
+					Python,
 					"-framework",
 					OpenGL,
 					"-framework",
@@ -2488,6 +2507,10 @@
 				ENABLE_RESOURCE_ACCESS_PRINTING = YES;
 				ENABLE_RESOURCE_ACCESS_USB = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					python,
+				);
 				GCC_PREFIX_HEADER = "../src-ui-wx/xlPrefix.pch";
 				GCC_SYMBOLS_PRIVATE_EXTERN = NO;
 				HEADER_SEARCH_PATHS = (
@@ -2505,6 +2528,8 @@
 					../dependencies/pugixml/src,
 					../dependencies/midifile/include,
 					../dependencies/spdlog/include,
+					../dependencies/pybind11/include,
+					python/include,
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Assets/xLights/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = xLights;
@@ -2526,6 +2551,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
+					"-framework",
+					Python,
 					"-framework",
 					OpenGL,
 					"-framework",
@@ -2731,6 +2758,10 @@
 				ENABLE_RESOURCE_ACCESS_PRINTING = YES;
 				ENABLE_RESOURCE_ACCESS_USB = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					python,
+				);
 				GCC_PREFIX_HEADER = "../src-ui-wx/xlPrefix.pch";
 				GCC_SYMBOLS_PRIVATE_EXTERN = NO;
 				HEADER_SEARCH_PATHS = (
@@ -2748,6 +2779,8 @@
 					../dependencies/pugixml/src,
 					../dependencies/midifile/include,
 					../dependencies/spdlog/include,
+					../dependencies/pybind11/include,
+					python/include,
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Assets/xLights/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = xLights;
@@ -2769,6 +2802,8 @@
 				);
 				OTHER_LDFLAGS = (
 					"$(inherited)",
+					"-framework",
+					Python,
 					"-framework",
 					OpenGL,
 					"-framework",

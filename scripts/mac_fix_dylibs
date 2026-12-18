@@ -79,3 +79,5 @@ if [ "$CONFIGURATION" == "Debug" ]; then
 fi
 
 
+
+"${SCRIPTDIR}/embed_python"

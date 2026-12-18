@@ -1,0 +1,85 @@
+#!/bin/bash
+#
+# download_python - fetch the Python framework that macOS xLights embeds for
+# Tools > Run Script (*.py), into macOS/python/Python.framework.
+#
+# The framework comes from BeeWare's Python-Apple-support release named in
+# ci_scripts/python_apple_support.txt (e.g. 3.14-b15). Unlike the python.org
+# installer it is built to be embedded: every install name is @rpath-relative
+# and the stdlib carries CPython's --with-app-store-compliance patch. Its
+# Python minor version must match ci_scripts/python_version.txt, which Windows
+# and Linux build against; the patch level may differ.
+#
+# Called from the xLights target's first build phase and from
+# ci_scripts/ci_pre_xcodebuild.sh. Idempotent: a no-op when the stamp names the
+# pinned release. Must be run from macOS/.
+
+set -e
+
+if [ ! -f xLights.xcodeproj/project.pbxproj ]; then
+    echo "download_python: must be run from macOS/" >&2
+    exit 1
+fi
+
+TAG=$(tr -d '[:space:]' < ../ci_scripts/python_apple_support.txt)
+PYVER=$(tr -d '[:space:]' < ../ci_scripts/python_version.txt)
+MINOR=${TAG%-*}
+if [ -z "$TAG" ] || [ "$MINOR" == "$TAG" ]; then
+    echo "download_python: ci_scripts/python_apple_support.txt should hold a release such as 3.14-b15" >&2
+    exit 1
+fi
+case "$PYVER" in
+    "$MINOR".*) ;;
+    *)
+        echo "download_python: $TAG is Python $MINOR but ci_scripts/python_version.txt is $PYVER" >&2
+        exit 1
+        ;;
+esac
+
+DEST=python
+STAMP=$DEST/.python_apple_support
+if [ "$(cat $STAMP 2>/dev/null)" == "$TAG" ] && [ -f $DEST/Python.framework/Versions/$MINOR/lib/python$MINOR/os.py ] \
+    && [ -f $DEST/include/Python.h ]; then
+    exit 0
+fi
+
+FILE="Python-${MINOR}-macOS-support.${TAG#*-}.tar.gz"
+URL="https://github.com/beeware/Python-Apple-support/releases/download/${TAG}/${FILE}"
+WORK=$DEST.download
+rm -rf $WORK
+mkdir -p $WORK
+
+attempt=1
+while true; do
+    echo "download_python: fetching $URL (attempt $attempt)"
+    if curl -L --fail --retry 3 --retry-delay 5 -o $WORK/$FILE "$URL" && tar -xzf $WORK/$FILE -C $WORK; then
+        break
+    fi
+    if [ $attempt -ge 3 ]; then
+        echo "download_python: could not fetch $URL" >&2
+        rm -rf $WORK
+        exit 1
+    fi
+    attempt=$((attempt + 1))
+    rm -rf $WORK && mkdir -p $WORK
+    sleep 10
+done
+
+FW=$WORK/Python.xcframework/macos-arm64_x86_64/Python.framework
+if [ ! -f $FW/Versions/$MINOR/lib/python$MINOR/os.py ]; then
+    echo "download_python: $FILE has no macOS Python $MINOR framework" >&2
+    rm -rf $WORK
+    exit 1
+fi
+
+rm -rf $DEST
+mkdir -p $DEST
+mv $FW $DEST/Python.framework
+# The build includes the headers from here rather than through the framework:
+# clang treats anything under a .framework as a framework header and warns on
+# every one of CPython's quoted #include "cpython/..." lines.
+cp -R $DEST/Python.framework/Versions/$MINOR/include/python$MINOR $DEST/include
+cp $WORK/VERSIONS $DEST/VERSIONS 2>/dev/null || true
+rm -rf $WORK
+echo "$TAG" > $STAMP
+echo "download_python: Python $MINOR ($TAG) is in macOS/$DEST"

@@ -1,0 +1,69 @@
+#!/bin/bash
+#
+# embed_python - copy macOS/python/Python.framework (scripts/download_python)
+# into the app's Contents/Frameworks, without the parts an App Store bundle
+# must not or need not carry, and sign it.
+#
+# Not left to an Embed Frameworks phase because the extension modules and
+# dylibs under Versions/X.Y/lib are nested code Xcode would not sign: each one
+# has to be signed before the framework, or the framework's seal (and App
+# Store validation) rejects them.
+#
+# Run from scripts/mac_fix_dylibs, i.e. as a build phase of the xLights target.
+
+set -e
+
+SRC="${PROJECT_DIR}/python/Python.framework"
+APP="${TARGET_BUILD_DIR}/${WRAPPER_NAME:-${PRODUCT_NAME}.app}"
+DEST="${APP}/Contents/Frameworks/Python.framework"
+
+if [ ! -d "$SRC" ]; then
+    echo "error: embed_python: $SRC is missing (scripts/download_python fetches it)" >&2
+    exit 1
+fi
+
+VER=$(readlink "$SRC/Versions/Current")
+IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+TAG=$(cat "${PROJECT_DIR}/python/.python_apple_support" 2>/dev/null)
+STAMP="${DERIVED_FILE_DIR}/embed_python.stamp"
+WANT="$TAG $IDENTITY"
+
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" == "$WANT" ] && [ -d "$DEST" ] \
+    && codesign --verify --strict "$DEST" 2> /dev/null; then
+    exit 0
+fi
+
+L="Versions/$VER/lib/python$VER"
+mkdir -p "${APP}/Contents/Frameworks"
+# bin/ and Resources/Python.app are executables, which an App Store bundle may
+# only carry if they are sandboxed; headers, build config, the test suite,
+# Tk/IDLE (no _tkinter is built) and ensurepip are of no use embedded.
+rsync -a --delete \
+    --exclude "_CodeSignature/" \
+    --exclude "/Headers" \
+    --exclude "Versions/$VER/Headers" \
+    --exclude "Versions/$VER/include/" \
+    --exclude "Versions/$VER/bin/" \
+    --exclude "Versions/$VER/Resources/Python.app/" \
+    --exclude "Versions/$VER/lib/pkgconfig/" \
+    --exclude "$L/config-$VER-darwin/" \
+    --exclude "$L/test/" \
+    --exclude "$L/idlelib/" \
+    --exclude "$L/tkinter/" \
+    --exclude "$L/turtledemo/" \
+    --exclude "$L/ensurepip/" \
+    --exclude "$L/__phello__/" \
+    --exclude "$L/lib-dynload/_test*" \
+    --exclude "$L/lib-dynload/_ctypes_test*" \
+    --exclude "$L/lib-dynload/_xxtestfuzz*" \
+    --exclude "$L/lib-dynload/xxlimited*" \
+    --exclude "$L/lib-dynload/xxsubtype*" \
+    "$SRC/" "$DEST/"
+
+SIGN=(codesign --force --sign "$IDENTITY" --options runtime --timestamp=none)
+find "$DEST/Versions/$VER/lib" -type f \( -name "*.so" -o -name "*.dylib" \) -print0 \
+    | xargs -0 -n 16 "${SIGN[@]}"
+"${SIGN[@]}" "$DEST/Versions/$VER"
+
+echo "$WANT" > "$STAMP"
+echo "embed_python: Python $VER embedded and signed with ${EXPANDED_CODE_SIGN_IDENTITY_NAME:-$IDENTITY}"
