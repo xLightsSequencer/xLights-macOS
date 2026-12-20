@@ -407,6 +407,11 @@ int framesForBudget(int64_t budgetBytes, int64_t frameBytes, int floorFrames, in
 // bigger value = more work per acquisition but fewer acquisitions overall.
 constexpr int kReadAheadFrames = 8;
 
+// Compressed samples fetched per generator request, capped by size so that
+// all-intra and raw files don't hold dozens of large frames per chain.
+constexpr int64_t kMaxSampleBatch = 32;
+constexpr int64_t kSampleBatchBytes = 4 * 1024 * 1024;
+
 // AVAssetReader is forward-only. If a new request is more than this far
 // ahead of an active lane, recreating the reader at the target is
 // cheaper than decoding-and-discarding everything in between. Matches
@@ -583,6 +588,7 @@ private:
         CMSampleBufferRef genBatch = nullptr;
         CFIndex genBatchCount = 0;
         CFIndex genBatchNext = 0;
+        bool genSingleSamples = false; // a batch failed; ask one at a time
         int64_t decodeIdx = 0;    // next decode-order sample to feed
         size_t nextPtsIdx = 0;    // next ptsIndex position expected to emit
         int originPts = 0;        // chain origin pts; earlier outputs discarded
@@ -853,6 +859,8 @@ private:
     bool useGenerator = false;
     AVSampleBufferGenerator* sampleGenerator = nil;
     std::vector<int> decodeOrderPts;         // per-sample pts (ms), decode order
+    std::vector<CMTime> decodeOrderTimes;    // the same pts, exact
+    int64_t sampleBatchMax = 1;              // samples to ask for per request
     std::vector<int64_t> syncDecodeIdxs;     // decode indexes of full-sync samples
     std::unordered_map<int, int64_t> ptsToDecodeIdx;
     // Cursor pts live on the track's MEDIA timeline; AVAssetReader emits
@@ -1360,6 +1368,7 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
                         }
                         ptsToDecodeIdx.emplace(ptsMs, (int64_t)decodeOrderPts.size());
                         decodeOrderPts.push_back(ptsMs);
+                        decodeOrderTimes.push_back(pts);
                         // Same rational CMTime math AVFoundation applies, so
                         // the truncation matches the reader's exactly.
                         const int emitMs = (int)(CMTimeGetSeconds(CMTimeAdd(pts, editDelta)) * 1000.0);
@@ -1401,6 +1410,9 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
             if (@available(macOS 13.0, iOS 16.0, *)) {
                 sampleGenerator = [[AVSampleBufferGenerator alloc] initWithAsset:asset timebase:NULL];
                 useGenerator = (sampleGenerator != nil);
+                const int64_t avgBytes = std::max<int64_t>(
+                    1, videoTrack.totalSampleDataLength / (int64_t)decodeOrderPts.size());
+                sampleBatchMax = std::clamp<int64_t>(kSampleBatchBytes / avgBytes, 1, kMaxSampleBatch);
             }
         }
         // Keep only VERIFIED-IDR syncs as chain origins (see g_idrSyncCache):
@@ -1726,6 +1738,7 @@ void SharedDecoder::Lane::close() {
     }
     genBatchCount = 0;
     genBatchNext = 0;
+    genSingleSamples = false;
     if (outCopyPool) {
         CVPixelBufferPoolRelease(outCopyPool);
         outCopyPool = nullptr;
@@ -1971,12 +1984,23 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
             genBatchNext = 0;
             if (@available(macOS 13.0, iOS 16.0, *)) {
                 AVSampleBufferRequest* req = [[AVSampleBufferRequest alloc] initWithStartCursor:cursor];
+                // The default direction, None, ignores the counts and loads
+                // one sample.
+                req.direction = AVSampleBufferRequestDirectionForward;
                 req.preferredMinSampleCount = 1;
-                req.maxSampleCount = 32;
+                req.maxSampleCount = genSingleSamples ? 1 : (NSInteger)dec->sampleBatchMax;
                 NSError* err = nil;
                 {
                     std::lock_guard<std::mutex> glk(dec->generatorMutex);
                     genBatch = [dec->sampleGenerator createSampleBufferForRequest:req error:&err];
+                    if (!genBatch && req.maxSampleCount > 1) {
+                        // One unreadable sample (a truncated file) fails the
+                        // whole batch, including the good ones before it.
+                        genSingleSamples = true;
+                        req.maxSampleCount = 1;
+                        err = nil;
+                        genBatch = [dec->sampleGenerator createSampleBufferForRequest:req error:&err];
+                    }
                 }
                 if (!genBatch) {
                     spdlog::warn("AVFoundationVideoBridge: sample generator failed at decode idx {} in {}: {}",
@@ -2003,6 +2027,20 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
             one = nullptr;
         }
         ++genBatchNext;
+
+        // A multi-sample batch reports its pts in ascending order even when
+        // B-frames put the samples in another, so take each one from the index.
+        if (one && genBatchCount > 1 && decodeIdx < (int64_t)dec->decodeOrderTimes.size()) {
+            CMSampleTimingInfo timing = { kCMTimeInvalid, kCMTimeInvalid, kCMTimeInvalid };
+            CMSampleBufferGetSampleTimingInfo(one, 0, &timing);
+            timing.presentationTimeStamp = dec->decodeOrderTimes[(size_t)decodeIdx];
+            CMSampleBufferRef timed = nullptr;
+            if (CMSampleBufferCreateCopyWithNewTiming(kCFAllocatorDefault, one, 1, &timing, &timed) != noErr) {
+                timed = nullptr;
+            }
+            CFRelease(one);
+            one = timed;
+        }
 
         if (one) {
             // Batch integrity check: the split sample must be the decode-order
