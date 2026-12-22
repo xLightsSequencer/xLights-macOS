@@ -859,8 +859,9 @@ private:
     bool useGenerator = false;
     AVSampleBufferGenerator* sampleGenerator = nil;
     std::vector<int> decodeOrderPts;         // per-sample pts (ms), decode order
-    std::vector<CMTime> decodeOrderTimes;    // the same pts, exact
     int64_t sampleBatchMax = 1;              // samples to ask for per request
+    std::atomic<bool> batchOrderWrong{ false };    // batches don't follow the cursor in this file
+    std::atomic<bool> batchFailureLogged{ false };
     std::vector<int64_t> syncDecodeIdxs;     // decode indexes of full-sync samples
     std::unordered_map<int, int64_t> ptsToDecodeIdx;
     // Cursor pts live on the track's MEDIA timeline; AVAssetReader emits
@@ -1368,7 +1369,6 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
                         }
                         ptsToDecodeIdx.emplace(ptsMs, (int64_t)decodeOrderPts.size());
                         decodeOrderPts.push_back(ptsMs);
-                        decodeOrderTimes.push_back(pts);
                         // Same rational CMTime math AVFoundation applies, so
                         // the truncation matches the reader's exactly.
                         const int emitMs = (int)(CMTimeGetSeconds(CMTimeAdd(pts, editDelta)) * 1000.0);
@@ -1988,8 +1988,10 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
                 // one sample.
                 req.direction = AVSampleBufferRequestDirectionForward;
                 req.preferredMinSampleCount = 1;
-                req.maxSampleCount = genSingleSamples ? 1 : (NSInteger)dec->sampleBatchMax;
+                req.maxSampleCount = (genSingleSamples || dec->batchOrderWrong) ? 1 : (NSInteger)dec->sampleBatchMax;
                 NSError* err = nil;
+                NSError* batchErr = nil;
+                bool batchFailed = false;
                 {
                     std::lock_guard<std::mutex> glk(dec->generatorMutex);
                     genBatch = [dec->sampleGenerator createSampleBufferForRequest:req error:&err];
@@ -1997,10 +1999,17 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
                         // One unreadable sample (a truncated file) fails the
                         // whole batch, including the good ones before it.
                         genSingleSamples = true;
+                        batchFailed = true;
+                        batchErr = err;
                         req.maxSampleCount = 1;
                         err = nil;
                         genBatch = [dec->sampleGenerator createSampleBufferForRequest:req error:&err];
                     }
+                }
+                if (batchFailed && !dec->batchFailureLogged.exchange(true)) {
+                    spdlog::warn("AVFoundationVideoBridge: reading single samples from decode idx {} in {}, a batch failed: {}",
+                                 decodeIdx, dec->filename,
+                                 batchErr ? [[batchErr localizedDescription] UTF8String] : "unknown");
                 }
                 if (!genBatch) {
                     spdlog::warn("AVFoundationVideoBridge: sample generator failed at decode idx {} in {}: {}",
@@ -2029,11 +2038,24 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
         ++genBatchNext;
 
         // A multi-sample batch reports its pts in ascending order even when
-        // B-frames put the samples in another, so take each one from the index.
-        if (one && genBatchCount > 1 && decodeIdx < (int64_t)dec->decodeOrderTimes.size()) {
+        // B-frames put the samples in another, so take each one from the cursor.
+        // The decode time is the sample's own: check it is the cursor's sample.
+        if (one && genBatchCount > 1) {
             CMSampleTimingInfo timing = { kCMTimeInvalid, kCMTimeInvalid, kCMTimeInvalid };
             CMSampleBufferGetSampleTimingInfo(one, 0, &timing);
-            timing.presentationTimeStamp = dec->decodeOrderTimes[(size_t)decodeIdx];
+            const CMTime cursorDts = cursor.decodeTimeStamp;
+            if (CMTIME_IS_VALID(timing.decodeTimeStamp) && CMTIME_IS_VALID(cursorDts) &&
+                CMTimeCompare(timing.decodeTimeStamp, cursorDts) != 0) {
+                if (!dec->batchOrderWrong.exchange(true)) {
+                    spdlog::warn("AVFoundationVideoBridge: batch sample at decode idx {} (batch {}/{}) in {} has decode time {} instead of {}; reading single samples",
+                                 decodeIdx, (long)genBatchNext - 1, (long)genBatchCount, dec->filename,
+                                 CMTimeGetSeconds(timing.decodeTimeStamp), CMTimeGetSeconds(cursorDts));
+                }
+                CFRelease(one);
+                genBatchNext = genBatchCount; // drop it; the next pass asks for this sample again
+                return true;
+            }
+            timing.presentationTimeStamp = cursor.presentationTimeStamp;
             CMSampleBufferRef timed = nullptr;
             if (CMSampleBufferCreateCopyWithNewTiming(kCFAllocatorDefault, one, 1, &timing, &timed) != noErr) {
                 timed = nullptr;
