@@ -687,6 +687,9 @@ private:
             return last >= 0 && lo > last ? last : -2;
         }
         auto it = std::lower_bound(emitIndex.begin(), emitIndex.end(), lo);
+        if (firstCutMs > 0 && targetMS > 0 && lo > -firstCutMs && it != emitIndex.end() && *it == 0 && it + 1 != emitIndex.end()) {
+            ++it; // by its real start the next frame is nearer
+        }
         return std::min(it == emitIndex.end() ? emitIndex.back() : *it, lastServablePts.load(std::memory_order_relaxed));
     }
 
@@ -937,6 +940,10 @@ private:
     // runs on emitIndex.
     std::unordered_map<int, int> mediaToEmitPts;
     int genEmitShiftMs = 0; // scalar emit-minus-media shift (single segment)
+    // A first frame the edit list cuts partway through is emitted at 0: how long
+    // before 0 it really starts, and its media time.
+    int firstCutMs = 0;
+    int firstCutMediaMs = 0;
     int emitPtsFor(int mediaPts) const {
         auto it = mediaToEmitPts.find(mediaPts);
         return it != mediaToEmitPts.end() ? it->second : mediaPts;
@@ -1402,18 +1409,35 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
         // duration, which made the served frame depend on cache history on
         // streams with irregular pts spacing (e.g. 60fps = 16/17ms).
         // Media→movie edit mapping for generator emit labels (identity when
-        // the track has no edit list). Multi-segment edits are rare and not
-        // worth modelling — those files just keep the reader path.
+        // the track has no edit list). An empty segment only delays the video:
+        // it holds no samples and the one after it carries the shift. Several
+        // segments with samples, or a delayed one played at another speed, are
+        // rare and not worth modelling — those files just keep the reader path.
         bool multiSegmentEdit = false;
         CMTime editDelta = kCMTimeZero;
+        int delayMs = 0;
+        int firstShownMs = 0;
         {
             NSArray<AVAssetTrackSegment*>* segs = videoTrack.segments;
-            if (segs.count > 1) {
-                multiSegmentEdit = true;
-            } else if (segs.count == 1) {
-                CMTimeMapping tm = segs[0].timeMapping;
-                if (CMTIME_IS_VALID(tm.source.start) && CMTIME_IS_VALID(tm.target.start)) {
+            AVAssetTrackSegment* filled = nil;
+            for (AVAssetTrackSegment* seg in segs) {
+                if (seg.empty) {
+                    continue;
+                }
+                multiSegmentEdit = filled != nil;
+                filled = seg;
+                if (multiSegmentEdit) {
+                    break;
+                }
+            }
+            if (filled != nil && !multiSegmentEdit) {
+                CMTimeMapping tm = filled.timeMapping;
+                if (segs.count > 1 &&
+                    std::abs(CMTimeGetSeconds(tm.source.duration) - CMTimeGetSeconds(tm.target.duration)) > 0.002) {
+                    multiSegmentEdit = true;
+                } else if (CMTIME_IS_VALID(tm.source.start) && CMTIME_IS_VALID(tm.target.start)) {
                     editDelta = CMTimeSubtract(tm.target.start, tm.source.start);
+                    delayMs = (int)(CMTimeGetSeconds(tm.target.start) * 1000.0);
                 }
             }
         }
@@ -1454,6 +1478,18 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
                 ptsIndex.erase(std::unique(ptsIndex.begin(), ptsIndex.end()), ptsIndex.end());
                 std::sort(emitIndex.begin(), emitIndex.end());
                 emitIndex.erase(std::unique(emitIndex.begin(), emitIndex.end()), emitIndex.end());
+                if (!multiSegmentEdit && !emitIndex.empty()) {
+                    auto shown = std::upper_bound(emitIndex.begin(), emitIndex.end(), delayMs + 1);
+                    if (shown != emitIndex.begin()) {
+                        --shown;
+                    }
+                    firstShownMs = std::max(0, *shown);
+                    if (delayMs > 0) {
+                        // Samples trimmed off the start fall inside the delay (without
+                        // one they fall before 0, where nothing asks for them).
+                        emitIndex.erase(emitIndex.begin(), shown);
+                    }
+                }
                 auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - sw).count();
                 spdlog::info("AVFoundationVideoBridge: pts index for {}: {} frames in {}ms", fname, ptsIndex.size(), (long)ms);
             }
@@ -1478,6 +1514,21 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
             if (@available(macOS 13.0, iOS 16.0, *)) {
                 sampleGenerator = [[AVSampleBufferGenerator alloc] initWithAsset:asset timebase:NULL];
                 useGenerator = (sampleGenerator != nil);
+                if (useGenerator && firstShownMs == 0) {
+                    // A cut partway through a frame leaves it on screen at 0 with a
+                    // time just before, and a negative time reads as no index.
+                    auto shown = std::upper_bound(emitIndex.begin(), emitIndex.end(), delayMs + 1);
+                    if (shown != emitIndex.begin() && *--shown < 0) {
+                        for (auto& [mediaMs, emitMs] : mediaToEmitPts) {
+                            if (emitMs == *shown) {
+                                emitMs = 0;
+                                firstCutMediaMs = mediaMs;
+                            }
+                        }
+                        firstCutMs = -*shown;
+                        *shown = 0;
+                    }
+                }
                 const int64_t totalBytes = videoTrack.totalSampleDataLength;
                 if (totalBytes > 0) {
                     const int64_t avgBytes = std::max<int64_t>(1, totalBytes / (int64_t)decodeOrderPts.size());
@@ -1774,7 +1825,9 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
         // forward reads that follow.
         lanes[0].curPos = probePts;
         if (firstFramePos < 0) {
-            firstFramePos = probePts;
+            // Not the time of a frame trimmed off the start: a negative one would
+            // read as not known yet, and the next frame decoded would replace it.
+            firstFramePos = std::max(probePts, firstShownMs);
         }
         cacheInsert(probePts, probe, {});
         CVBufferRelease(probe);
@@ -2005,7 +2058,8 @@ bool SharedDecoder::Lane::openAtGenerator(SharedDecoder* dec, int timestampMS) {
         const auto& pi = dec->ptsIndex;
         // Callers position in the emit (movie) domain; the index is media
         // domain.
-        const int mediaTarget = timestampMS - dec->genEmitShiftMs;
+        const bool cutFrame = dec->firstCutMs > 0 && dec->idealFramePts(timestampMS) == 0;
+        const int mediaTarget = cutFrame ? dec->firstCutMediaMs : timestampMS - dec->genEmitShiftMs;
         auto it = std::lower_bound(pi.begin(), pi.end(), mediaTarget);
         if (it == pi.end()) {
             // Beyond the last frame: anchor at the last frame's origin so the
