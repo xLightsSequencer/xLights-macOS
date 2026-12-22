@@ -671,11 +671,26 @@ private:
         return std::min(it == emitIndex.end() ? emitIndex.back() : *it, lastServablePts.load(std::memory_order_relaxed));
     }
 
-    // The file's last frame never decoded, only frames up to lastPts did: serve
-    // that one from now on instead of decoding to the end again for each request.
+    // Where a retry for targetMS opens: before the frame ahead of the last one when
+    // the last is wanted, so there is one to serve if the last never decodes.
+    int retryOpenMS(int targetMS) const {
+        int openMS = targetMS - frameMS;
+        if (emitIndex.size() >= 2 && targetMS == emitIndex.back()) {
+            openMS = std::min(openMS, emitIndex[emitIndex.size() - 2] - 1);
+        }
+        return std::max(0, openMS);
+    }
+
+    // The file's last frame never decoded but the one ahead of it, lastPts, did:
+    // serve that one from now on instead of decoding to the end again for each
+    // request. Any earlier lastPts is a decoder failure, not the file's.
     CVPixelBufferRef serveLastDecoded(int targetMS, int idealPts, int lastPts, int& outPts) {
-        if (emitIndex.empty() || idealPts != emitIndex.back() || lastPts < 0 || lastPts >= idealPts) {
+        if (emitIndex.size() < 2 || idealPts != emitIndex.back() || lastPts != emitIndex[emitIndex.size() - 2]) {
             return nullptr;
+        }
+        // Another lane may have decoded it meanwhile.
+        if (CVPixelBufferRef hit = cacheLookup(targetMS, outPts)) {
+            return hit;
         }
         spdlog::warn("AVFoundationVideoBridge: the last frame of {} does not decode, showing the one at {}ms", filename, lastPts);
         lastServablePts.store(lastPts, std::memory_order_relaxed);
@@ -3017,7 +3032,7 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
         if (attempt > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
             lane->close();
-            if (!lane->openAt(this, std::max(0, decodeTargetMS - frameMS))) {
+            if (!lane->openAt(this, retryOpenMS(decodeTargetMS))) {
                 continue;
             }
             outAtEnd = false;
@@ -3307,7 +3322,7 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
         if (attempt > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
             lane->close();
-            if (!lane->openAt(this, std::max(0, decodeTargetMS - frameMS))) {
+            if (!lane->openAt(this, retryOpenMS(decodeTargetMS))) {
                 continue;
             }
             sawDemuxEnd = false;
