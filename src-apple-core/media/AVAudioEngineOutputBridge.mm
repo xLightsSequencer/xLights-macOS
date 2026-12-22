@@ -41,6 +41,7 @@ struct AudioTrack {
 
     long seekOffsetFrames = 0;      // frame offset from last schedule
     long scheduledFrameCount = 0;   // how many frames were scheduled
+    long pausedFrame = 0;           // position when last paused; a paused node can't report it
 };
 
 } // namespace
@@ -259,6 +260,19 @@ struct OutputHandle {
         return pcmBuf;
     }
 
+    // Frame being played, or -1 if the node can't say (not playing or paused).
+    long currentFrame(AudioTrack* track) {
+        if (!track->playerNode || !track->playing) return -1;
+
+        AVAudioTime* nodeTime = track->playerNode.lastRenderTime;
+        if (!nodeTime || !nodeTime.isSampleTimeValid) return -1;
+
+        AVAudioTime* playerTime = [track->playerNode playerTimeForNodeTime:nodeTime];
+        if (!playerTime) return -1;
+
+        return std::max(0L, (long)playerTime.sampleTime + track->seekOffsetFrames);
+    }
+
     void scheduleTrack(AudioTrack* track, long frameOffset, long frameCount) {
         if (!engine || !track->playerNode) return;
 
@@ -267,6 +281,7 @@ struct OutputHandle {
 
         track->seekOffsetFrames = frameOffset;
         track->scheduledFrameCount = pcmBuf.frameLength;
+        track->pausedFrame = frameOffset;
 
         [track->playerNode scheduleBuffer:pcmBuf completionHandler:nil];
     }
@@ -361,6 +376,7 @@ void Stop(OutputHandle* h) {
         if (track->playerNode) {
             [track->playerNode stop];
             track->playing = false;
+            track->scheduledFrameCount = 0;
         }
     }
 }
@@ -369,6 +385,10 @@ void PauseTrack(OutputHandle* h, int id, bool pause) {
     std::lock_guard<std::mutex> lock(h->trackLock);
     auto it = h->tracks.find(id);
     if (it == h->tracks.end()) return;
+    if (pause) {
+        long frame = h->currentFrame(it->second);
+        if (frame >= 0) it->second->pausedFrame = frame;
+    }
     it->second->paused = pause;
     if (pause && it->second->playerNode) {
         [it->second->playerNode pause];
@@ -398,17 +418,8 @@ long Tell(OutputHandle* h, int id) {
     if (it == h->tracks.end()) return 0;
     auto* track = it->second;
 
-    if (!track->playerNode || !track->playing) return 0;
-
-    AVAudioTime* nodeTime = track->playerNode.lastRenderTime;
-    if (!nodeTime || !nodeTime.isSampleTimeValid) return 0;
-
-    AVAudioTime* playerTime = [track->playerNode playerTimeForNodeTime:nodeTime];
-    if (!playerTime) return 0;
-
-    long framePlayed = (long)playerTime.sampleTime + track->seekOffsetFrames;
-    if (framePlayed < 0) framePlayed = 0;
-    if (track->trackSize <= 0) return 0;
+    long framePlayed = h->currentFrame(track);
+    if (framePlayed < 0 || track->trackSize <= 0) return 0;
 
     long pos = (framePlayed * track->lengthMS) / track->trackSize;
     return pos;
@@ -446,6 +457,25 @@ void SeekAndLimitPlayLength(OutputHandle* h, int id, long pos, long len) {
     long frameOffset = (pos * track->rate) / 1000;
     long frameCount = (len * track->rate) / 1000;
     h->scheduleTrack(track, frameOffset, frameCount);
+}
+
+void BufferChanged(OutputHandle* h, int id) {
+    std::lock_guard<std::mutex> lock(h->trackLock);
+    auto it = h->tracks.find(id);
+    if (it == h->tracks.end()) return;
+    auto* track = it->second;
+    if (!track->playerNode || track->scheduledFrameCount == 0) return;
+
+    long frame = h->currentFrame(track);
+    if (frame < 0) frame = track->pausedFrame;
+    long remaining = track->seekOffsetFrames + track->scheduledFrameCount - frame;
+    if (remaining <= 0) return;
+
+    [track->playerNode stop];
+    h->scheduleTrack(track, frame, remaining);
+    if (track->playing && !track->paused) {
+        h->startPlayer(track);
+    }
 }
 
 void SetVolume(OutputHandle* h, int id, int volume) {

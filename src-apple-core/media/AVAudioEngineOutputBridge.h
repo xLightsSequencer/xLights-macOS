@@ -46,6 +46,10 @@ void Unpause(OutputHandle* h);
 void Seek(OutputHandle* h, int id, long pos);
 void SeekAndLimitPlayLength(OutputHandle* h, int id, long pos, long len);
 
+// The caller changed the samples in the track's buffer. What is scheduled is
+// a converted copy, so schedule the rest of it again from the same position.
+void BufferChanged(OutputHandle* h, int id);
+
 void SetVolume(OutputHandle* h, int id, int volume);
 [[nodiscard]] int GetVolume(OutputHandle* h, int id);
 void SetGlobalVolume(OutputHandle* h, int volume);
