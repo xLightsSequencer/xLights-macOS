@@ -412,6 +412,10 @@ constexpr int kReadAheadFrames = 8;
 constexpr int64_t kMaxSampleBatch = 32;
 constexpr int64_t kSampleBatchBytes = 4 * 1024 * 1024;
 
+// Unreadable stretches in a row that a chain skips before it gives up, so a
+// truncated file ends quickly.
+constexpr int kMaxUnreadableRuns = 8;
+
 // AVAssetReader is forward-only. If a new request is more than this far
 // ahead of an active lane, recreating the reader at the target is
 // cheaper than decoding-and-discarding everything in between. Matches
@@ -593,6 +597,8 @@ private:
         size_t nextPtsIdx = 0;    // next ptsIndex position expected to emit
         int originPts = 0;        // chain origin pts; earlier outputs discarded
         int fedSinceEmit = 0;     // lost-frame guard
+        int unreadableRuns = 0;   // skips since the last readable sample
+        std::unordered_set<int> lostPts; // skipped frames, never to be emitted
         // Frames VideoToolbox refused as bad data (reported asynchronously
         // through vtOutputCallback on the generator path).
         std::atomic<int> vtBadDataErrors{0};
@@ -638,6 +644,9 @@ private:
         // Feed one compressed sample from the cursor through vtSession.
         // Advances cursor/decodeIdx. False = no more samples / hard failure.
         bool feedGeneratorSample(SharedDecoder* dec);
+        // Move past an unreadable sample to the next sync sample. False when
+        // there is none, or too many stretches in a row were unreadable.
+        bool skipUnreadableSample(SharedDecoder* dec);
 
         bool ensureVTSession(CMVideoFormatDescriptionRef formatDesc, bool allowHW, SharedDecoder* dec);
 
@@ -721,6 +730,9 @@ private:
     // per-lane); its thread-safety across concurrent requests is not
     // documented, and sample fetch is cheap relative to decode.
     std::mutex generatorMutex;
+    // Decode indexes that stayed unreadable after a retry: not worth another
+    // wait or another log line. Guarded by generatorMutex.
+    std::unordered_set<int64_t> unreadableIdxs;
 
     AVAsset* asset = nil;
     AVAssetTrack* videoTrack = nil;
@@ -1755,6 +1767,8 @@ void SharedDecoder::Lane::close() {
     nextPtsIdx = 0;
     originPts = 0;
     fedSinceEmit = 0;
+    unreadableRuns = 0;
+    lostPts.clear();
     demuxAtEnd = false;
     active = false;
     curPos = -1000;
@@ -2003,11 +2017,32 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
                     }
                 }
                 if (!genBatch) {
-                    spdlog::warn("AVFoundationVideoBridge: sample generator failed at decode idx {} in {}: {}",
-                                 decodeIdx, dec->filename,
-                                 err ? [[err localizedDescription] UTF8String] : "unknown");
-                    return false;
+                    // Skipping loses frames, so first give a passing read
+                    // error (a network share) a moment to clear.
+                    bool known = false;
+                    {
+                        std::lock_guard<std::mutex> glk(dec->generatorMutex);
+                        known = dec->unreadableIdxs.count(decodeIdx) != 0;
+                    }
+                    if (!known && unreadableRuns == 0) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        std::lock_guard<std::mutex> glk(dec->generatorMutex);
+                        req.maxSampleCount = 1;
+                        err = nil;
+                        genBatch = [dec->sampleGenerator createSampleBufferForRequest:req error:&err];
+                    }
+                    if (!genBatch) {
+                        if (!known) {
+                            spdlog::warn("AVFoundationVideoBridge: sample generator failed at decode idx {} in {}: {}",
+                                         decodeIdx, dec->filename,
+                                         err ? [[err localizedDescription] UTF8String] : "unknown");
+                            std::lock_guard<std::mutex> glk(dec->generatorMutex);
+                            dec->unreadableIdxs.insert(decodeIdx);
+                        }
+                        return skipUnreadableSample(dec);
+                    }
                 }
+                unreadableRuns = 0;
                 genBatchCount = CMSampleBufferGetNumSamples(genBatch);
                 if (genBatchCount <= 0) {
                     CFRelease(genBatch);
@@ -2098,6 +2133,27 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
     }
 }
 
+bool SharedDecoder::Lane::skipUnreadableSample(SharedDecoder* dec) {
+    if (++unreadableRuns > kMaxUnreadableRuns) {
+        return false;
+    }
+    // Samples between here and the next sync may reference the lost one, and
+    // reference-damaged frames must not reach the shared cache.
+    const auto& syncs = dec->syncDecodeIdxs;
+    auto it = std::upper_bound(syncs.begin(), syncs.end(), decodeIdx);
+    if (it == syncs.end()) {
+        return false;
+    }
+    const int64_t count = *it - decodeIdx;
+    if ([cursor stepInDecodeOrderByCount:count] != count) {
+        return false;
+    }
+    for (; decodeIdx < *it; ++decodeIdx) {
+        lostPts.insert(dec->decodeOrderPts[(size_t)decodeIdx]);
+    }
+    return true;
+}
+
 CVPixelBufferRef SharedDecoder::Lane::decodeNextGenerator(SharedDecoder* dec, int& outPtsMs) {
     if (cursor == nil && !demuxAtEnd) {
         return nullptr;
@@ -2107,6 +2163,10 @@ CVPixelBufferRef SharedDecoder::Lane::decodeNextGenerator(SharedDecoder* dec, in
     // Bounded: each pass either emits, feeds one sample, or skips one lost
     // pts. 4096 passes is far past any real GOP + reorder depth.
     for (int guard = 0; guard < 4096; ++guard) {
+        while (nextPtsIdx < pi.size() && lostPts.erase(pi[nextPtsIdx]) != 0) {
+            ++nextPtsIdx;
+        }
+
         // 1. Emit the next presentation-order frame if it has decoded.
         {
             std::lock_guard<std::mutex> lk(queueMutex);
