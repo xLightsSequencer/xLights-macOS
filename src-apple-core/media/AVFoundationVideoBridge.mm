@@ -46,6 +46,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <climits>
 #include <condition_variable>
 #include <cstdlib>
@@ -459,8 +460,8 @@ public:
 
     // The pts (ms) of the frame that serves targetMS under the
     // round-to-nearest rule, when the decoder has an authoritative
-    // sample-table index.  -2 = no index (caller uses heuristics);
-    // -1 = past the last frame.
+    // sample-table index; the last frame's for any target after it.
+    // -2 = no index (caller uses heuristics).
     virtual int idealFramePts(int /*targetMS*/) const { return -2; }
 
     // Returns the frame at or just before timestampMS as a retained
@@ -657,7 +658,7 @@ private:
     // nullptr on miss. Read-only — safe to call under a shared lock.
     // The pts (ms, presentation order) of the frame that serves targetMS
     // under the round-to-nearest rule, from the sample-table index.
-    // -2 = no index available (caller falls back to heuristics);
+    // -2 = no index available (caller falls back to heuristics).
     // The last frame serves every target after it: callers have already turned
     // away anything past the clip's length, and the file's audio can outlast
     // its video.
@@ -667,7 +668,18 @@ private:
         }
         const int lo = targetMS - frameMS / 2;
         auto it = std::lower_bound(emitIndex.begin(), emitIndex.end(), lo);
-        return it == emitIndex.end() ? emitIndex.back() : *it;
+        return std::min(it == emitIndex.end() ? emitIndex.back() : *it, lastServablePts.load(std::memory_order_relaxed));
+    }
+
+    // The file's last frame never decoded, only frames up to lastPts did: serve
+    // that one from now on instead of decoding to the end again for each request.
+    CVPixelBufferRef serveLastDecoded(int targetMS, int idealPts, int lastPts, int& outPts) {
+        if (emitIndex.empty() || idealPts != emitIndex.back() || lastPts < 0 || lastPts >= idealPts) {
+            return nullptr;
+        }
+        spdlog::warn("AVFoundationVideoBridge: the last frame of {} does not decode, showing the one at {}ms", filename, lastPts);
+        lastServablePts.store(lastPts, std::memory_order_relaxed);
+        return cacheLookup(targetMS, outPts);
     }
 
     CVPixelBufferRef cacheLookup(int targetMS, int& outPtsMs) const;
@@ -842,6 +854,7 @@ private:
     // and chased samples past the last emittable one at the end (three
     // GOP re-decodes per request before giving up).
     std::vector<int> emitIndex;
+    std::atomic<int> lastServablePts{ INT_MAX };
 
     // Canonical-origin generator mode (compressed files with sample
     // cursors): samples are fetched at random access via
@@ -2999,6 +3012,7 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
     // the very churn that wedged the reader. Retry on the SAME lane with a
     // fresh reader; only repeated failure falls through to the old behavior.
     const int maxAttempts = (idealPts >= 0) ? 3 : 1;
+    int lastPts = -1;
     for (int attempt = 0; attempt < maxAttempts && result == nullptr; ++attempt) {
         if (attempt > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
@@ -3029,6 +3043,7 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
                 break;
             }
             lane->curPos = pts;
+            lastPts = pts;
             if (firstFramePos < 0) {
                 firstFramePos = pts;
             }
@@ -3059,6 +3074,10 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
         }
     }
 
+    if (!result && outAtEnd) {
+        result = serveLastDecoded(targetMS, idealPts, lastPts, resultPts);
+        outAtEnd = result == nullptr;
+    }
     if (!result) {
         outFirstFramePos = firstFramePos;
         return nullptr;
@@ -3281,6 +3300,7 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
     CVPixelBufferRef result = nullptr;
     int resultPts = -1;
     bool sawDemuxEnd = false;
+    int lastPts = -1;
 
     const int maxAttempts = 3;
     for (int attempt = 0; attempt < maxAttempts && result == nullptr; ++attempt) {
@@ -3314,6 +3334,7 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
             {
                 std::unique_lock<std::shared_mutex> ilk(mutex);
                 lane->curPos = pts;
+                lastPts = pts;
                 if (firstFramePos < 0) {
                     firstFramePos = pts;
                 }
@@ -3368,7 +3389,8 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
     lk.lock();
     lane->busy = false;
     if (result == nullptr && sawDemuxEnd) {
-        outAtEnd = true;
+        result = serveLastDecoded(targetMS, idealPts, lastPts, resultPts);
+        outAtEnd = result == nullptr;
     }
     if (result != nullptr && consumer) {
         int64_t lastHeld = outReadAhead.empty()
