@@ -658,17 +658,16 @@ private:
     // The pts (ms, presentation order) of the frame that serves targetMS
     // under the round-to-nearest rule, from the sample-table index.
     // -2 = no index available (caller falls back to heuristics);
-    // -1 = no frame serves the target (past the last frame's window).
+    // The last frame serves every target after it: callers have already turned
+    // away anything past the clip's length, and the file's audio can outlast
+    // its video.
     int idealFramePts(int targetMS) const override {
         if (emitIndex.empty()) {
             return -2;
         }
         const int lo = targetMS - frameMS / 2;
         auto it = std::lower_bound(emitIndex.begin(), emitIndex.end(), lo);
-        if (it == emitIndex.end()) {
-            return -1;
-        }
-        return *it;
+        return it == emitIndex.end() ? emitIndex.back() : *it;
     }
 
     CVPixelBufferRef cacheLookup(int targetMS, int& outPtsMs) const;
@@ -2666,9 +2665,6 @@ CVPixelBufferRef SharedDecoder::cacheLookup(int targetMS, int& outPtsMs) const {
         CVBufferRetain(hit->second.pixelBuffer);
         return hit->second.pixelBuffer;
     }
-    if (ideal == -1) {
-        return nullptr; // past the last frame
-    }
 
     // No index — heuristic fallback with a contiguity proof.
     const int64_t lo = (int64_t)targetMS - frameMS / 2;
@@ -2948,10 +2944,6 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
     // serves the target: a reused forward lane must not already be past
     // it, or the decode-forward loop can only produce a later frame.
     const int idealPts = idealFramePts(targetMS);
-    if (idealPts == -1) {
-        outAtEnd = true;
-        return nullptr;
-    }
     const int decodeTargetMS = (idealPts >= 0) ? idealPts : targetMS;
 
     int laneOpenAtMS = -1;
@@ -3146,10 +3138,6 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
         }
 
         idealPts = idealFramePts(targetMS);
-        if (idealPts == -1) {
-            outAtEnd = true;
-            return nullptr;
-        }
         decodeTargetMS = (idealPts >= 0) ? idealPts : targetMS;
 
         // Corridor-owned chain resolution. A corridor (group) may hold up to
