@@ -46,6 +46,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <climits>
 #include <condition_variable>
 #include <cstdlib>
@@ -2065,13 +2066,14 @@ bool SharedDecoder::Lane::feedGeneratorSample(SharedDecoder* dec) {
         }
 
         if (one) {
-            // Batch integrity check: the split sample must be the decode-order
-            // sample the cursor bookkeeping says it is.
+            // The sample's pts must match the index. A batched sample has the
+            // cursor's by now (its own check is the decode time above), so for it
+            // this only catches the cursor and decodeIdx drifting apart.
             const CMTime onePts = CMSampleBufferGetPresentationTimeStamp(one);
             const int onePtsMs = CMTIME_IS_VALID(onePts) ? (int)(CMTimeGetSeconds(onePts) * 1000.0) : -1;
             if (decodeIdx < (int64_t)dec->decodeOrderPts.size() &&
                 onePtsMs != dec->decodeOrderPts[(size_t)decodeIdx]) {
-                spdlog::warn("AVFoundationVideoBridge: batch sample pts {} != expected {} at idx {} (batch {}/{}) in {}",
+                spdlog::warn("AVFoundationVideoBridge: sample pts {} != expected {} at idx {} (batch {}/{}) in {}",
                              onePtsMs, dec->decodeOrderPts[(size_t)decodeIdx], decodeIdx,
                              (long)genBatchNext - 1, (long)genBatchCount, dec->filename);
             }
