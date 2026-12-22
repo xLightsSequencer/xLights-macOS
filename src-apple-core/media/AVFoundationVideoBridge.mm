@@ -681,10 +681,11 @@ private:
     // away anything past the clip's length, and the file's audio can outlast
     // its video.
     int idealFramePts(int targetMS) const override {
-        if (emitIndex.empty()) {
-            return -2;
-        }
         const int lo = targetMS - frameMS / 2;
+        if (emitIndex.empty()) {
+            const int last = noIndexLastPts.load(std::memory_order_relaxed);
+            return last >= 0 && lo > last ? last : -2;
+        }
         auto it = std::lower_bound(emitIndex.begin(), emitIndex.end(), lo);
         return std::min(it == emitIndex.end() ? emitIndex.back() : *it, lastServablePts.load(std::memory_order_relaxed));
     }
@@ -699,11 +700,16 @@ private:
         return std::max(0, openMS);
     }
 
-    // The file's last frame never decoded but the one ahead of it, lastPts, did:
-    // serve that one from now on instead of decoding to the end again for each
-    // request. Any earlier lastPts is a decoder failure, not the file's.
+    // The file's last frame never decoded but the one ahead of it, lastPts, did.
+    bool onlyLastFrameLost(int idealPts, int lastPts) const {
+        return emitIndex.size() >= 2 && idealPts == emitIndex.back() && lastPts == emitIndex[emitIndex.size() - 2];
+    }
+
+    // Serve that one from now on instead of decoding to the end again for each
+    // request. Any earlier lastPts may be a decoder failure rather than the
+    // file's: findLastFrame settles that.
     CVPixelBufferRef serveLastDecoded(int targetMS, int idealPts, int lastPts, int& outPts) {
-        if (emitIndex.size() < 2 || idealPts != emitIndex.back() || lastPts != emitIndex[emitIndex.size() - 2]) {
+        if (!onlyLastFrameLost(idealPts, lastPts)) {
             return nullptr;
         }
         // Another lane may have decoded it meanwhile.
@@ -714,6 +720,16 @@ private:
         lastServablePts.store(lastPts, std::memory_order_relaxed);
         return cacheLookup(targetMS, outPts);
     }
+
+    // Decodes the end of the file to learn which frame is really the last one:
+    // several may be damaged, and without a sample-table index the end is not
+    // known at all. Done once per file. Two passes have to stop on the same frame,
+    // so a decoder failure can't shorten a clip. Returns it retained, or nullptr.
+    CVPixelBufferRef findLastFrame(Lane* lane, int targetMS, int& outPts);
+    // Remembers what findLastFrame found (and takes its reference), then serves
+    // targetMS. The caller holds the mutex.
+    CVPixelBufferRef serveFoundLastFrame(int targetMS, int foundPts, CVPixelBufferRef found,
+                                         const std::vector<int64_t>& sortedAnchors, int& outPts);
 
     CVPixelBufferRef cacheLookup(int targetMS, int& outPtsMs) const;
 
@@ -895,6 +911,8 @@ private:
     // GOP re-decodes per request before giving up).
     std::vector<int> emitIndex;
     std::atomic<int> lastServablePts{ INT_MAX };
+    std::atomic<int> noIndexLastPts{ -1 }; // the last frame of a file without an index, once known
+    std::atomic<bool> lastFrameSought{ false };
 
     // Canonical-origin generator mode (compressed files with sample
     // cursors): samples are fetched at random access via
@@ -1400,7 +1418,9 @@ bool SharedDecoder::open(const std::string& fname, int maxDecodeW, int maxDecode
             }
         }
 
-        if ([videoTrack canProvideSampleCursors]) {
+        // XL_VIDEO_NO_SAMPLE_CURSORS=1 reads any file as one without cursors.
+        const char* noCursors = getenv("XL_VIDEO_NO_SAMPLE_CURSORS");
+        if ((noCursors == nullptr || *noCursors == '0') && [videoTrack canProvideSampleCursors]) {
             @autoreleasepool {
                 auto sw = std::chrono::steady_clock::now();
                 AVSampleCursor* cur = [videoTrack makeSampleCursorAtFirstSampleInDecodeOrder];
@@ -2829,6 +2849,58 @@ SharedDecoder::Lane* SharedDecoder::selectLane(int targetMS, int gracetimeMS, in
     return lane;
 }
 
+CVPixelBufferRef SharedDecoder::findLastFrame(Lane* lane, int targetMS, int& outPts) {
+    const int endMS = emitIndex.empty() ? targetMS : emitIndex.back();
+    for (int64_t backMS = 1000;; backMS *= 4) {
+        const int openMS = (int)std::max<int64_t>(0, endMS - backMS);
+        int firstPassPts = -1;
+        for (int pass = 0; pass < 2; ++pass) {
+            lane->close();
+            if (!lane->openAt(this, openMS)) {
+                return nullptr;
+            }
+            CVPixelBufferRef last = nullptr;
+            int lastPts = -1;
+            int pts = 0;
+            while (CVPixelBufferRef pb = lane->decodeNext(this, pts)) {
+                CVBufferRelease(last);
+                last = pb;
+                lastPts = pts;
+            }
+            if (last != nullptr && lane->demuxAtEnd && pass == 1 && lastPts == firstPassPts) {
+                outPts = lastPts;
+                return last;
+            }
+            CVBufferRelease(last);
+            if (!lane->demuxAtEnd || pass == 1) {
+                return nullptr;
+            }
+            if (lastPts < 0) {
+                break; // nothing decodes from here on: open further back
+            }
+            firstPassPts = lastPts;
+        }
+        if (openMS == 0) {
+            return nullptr;
+        }
+    }
+}
+
+CVPixelBufferRef SharedDecoder::serveFoundLastFrame(int targetMS, int foundPts, CVPixelBufferRef found,
+                                                    const std::vector<int64_t>& sortedAnchors, int& outPts) {
+    cacheInsert(foundPts, found, sortedAnchors);
+    CVBufferRelease(found);
+    if (emitIndex.empty()) {
+        if (targetMS - frameMS / 2 > foundPts) {
+            noIndexLastPts.store(foundPts, std::memory_order_relaxed);
+        }
+    } else if (foundPts < idealFramePts(targetMS)) {
+        spdlog::warn("AVFoundationVideoBridge: the frames of {} after {}ms do not decode, showing that one", filename, foundPts);
+        lastServablePts.store(foundPts, std::memory_order_relaxed);
+    }
+    return cacheLookup(targetMS, outPts);
+}
+
 CVPixelBufferRef SharedDecoder::cacheLookup(int targetMS, int& outPtsMs) const {
     // Same selection rule as the decode-forward loop (round to nearest):
     // the served frame is the first one with pts >= target - frameMS/2.
@@ -3246,6 +3318,12 @@ CVPixelBufferRef SharedDecoder::obtainFrame(int timestampMS, int gracetimeMS,
 
     if (!result && outAtEnd) {
         result = serveLastDecoded(targetMS, idealPts, lastPts, resultPts);
+        if (!result && !onlyLastFrameLost(idealPts, lastPts) && !rejectedByVideoToolbox && !lastFrameSought.exchange(true)) {
+            int foundPts = -1;
+            if (CVPixelBufferRef found = findLastFrame(lane, targetMS, foundPts)) {
+                result = serveFoundLastFrame(targetMS, foundPts, found, evAnchors, resultPts);
+            }
+        }
         outAtEnd = result == nullptr;
     }
     if (!result) {
@@ -3555,11 +3633,18 @@ CVPixelBufferRef SharedDecoder::obtainFrameGenerator(int timestampMS, int gracet
         }
     }
 
+    CVPixelBufferRef found = nullptr;
+    int foundPts = -1;
+    if (result == nullptr && sawDemuxEnd && !onlyLastFrameLost(idealPts, lastPts) && !rejectedByVideoToolbox && !lastFrameSought.exchange(true)) {
+        found = findLastFrame(lane, targetMS, foundPts);
+    }
+
     // ---- Epilogue: release the chain, publish bookkeeping. ----
     lk.lock();
     lane->busy = false;
     if (result == nullptr && sawDemuxEnd) {
-        result = serveLastDecoded(targetMS, idealPts, lastPts, resultPts);
+        result = found != nullptr ? serveFoundLastFrame(targetMS, foundPts, found, evAnchors, resultPts)
+                                  : serveLastDecoded(targetMS, idealPts, lastPts, resultPts);
         outAtEnd = result == nullptr;
     }
     if (result != nullptr && consumer) {
