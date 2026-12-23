@@ -41,7 +41,7 @@ struct AudioTrack {
 
     long seekOffsetFrames = 0;      // frame offset from last schedule
     long scheduledFrameCount = 0;   // how many frames were scheduled
-    long pausedFrame = 0;           // position when last paused; a paused node can't report it
+    long pausedFrame = 0;           // where it was last paused or scheduled; a node only knows its position while playing
 };
 
 } // namespace
@@ -270,7 +270,8 @@ struct OutputHandle {
         AVAudioTime* playerTime = [track->playerNode playerTimeForNodeTime:nodeTime];
         if (!playerTime) return -1;
 
-        return std::max(0L, (long)playerTime.sampleTime + track->seekOffsetFrames);
+        // The sample time is negative until the first frame reaches the output.
+        return std::max(0L, (long)playerTime.sampleTime) + track->seekOffsetFrames;
     }
 
     void scheduleTrack(AudioTrack* track, long frameOffset, long frameCount) {
@@ -417,9 +418,10 @@ long Tell(OutputHandle* h, int id) {
     auto it = h->tracks.find(id);
     if (it == h->tracks.end()) return 0;
     auto* track = it->second;
+    if (!track->playing || track->trackSize <= 0) return 0;
 
     long framePlayed = h->currentFrame(track);
-    if (framePlayed < 0 || track->trackSize <= 0) return 0;
+    if (framePlayed < 0) framePlayed = track->pausedFrame;
 
     long pos = (framePlayed * track->lengthMS) / track->trackSize;
     return pos;
